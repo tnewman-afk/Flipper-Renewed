@@ -33,11 +33,13 @@ typedef enum {
     BtMessageTypeGetSettings,
     BtMessageTypeSetSettings,
     BtMessageTypeReloadKeysSettings,
+    BtMessageTypeSetKeysStoragePath,
 } BtMessageType;
 
 typedef struct {
     uint8_t* start_address;
     uint16_t size;
+    uint32_t generation;
 } BtKeyStorageUpdateData;
 
 typedef union {
@@ -52,6 +54,7 @@ typedef union {
     BtKeyStorageUpdateData key_storage_data;
     BtSettings* settings;
     const BtSettings* csettings;
+    const char* keys_storage_path;
 } BtMessageData;
 
 typedef struct {
@@ -88,6 +91,8 @@ struct Bt {
     void* status_changed_ctx;
 
     bool suppress_pin_screen;
+    volatile uint32_t keys_storage_generation;
+    volatile bool keys_storage_transition;
 };
 
 /** Open a new RPC connection

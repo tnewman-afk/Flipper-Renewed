@@ -7,6 +7,7 @@
 #include <storage/storage.h>
 #include "ducky_script.h"
 #include "ducky_script_i.h"
+#include "ducky3_adapter.h"
 #include <dolphin/dolphin.h>
 
 #define TAG "BadUsb"
@@ -184,7 +185,7 @@ static bool ducky_string_next(BadUsbScript* bad_usb) {
     return false;
 }
 
-static int32_t ducky_parse_line(BadUsbScript* bad_usb, FuriString* line) {
+int32_t ducky_parse_line(BadUsbScript* bad_usb, FuriString* line) {
     uint32_t line_len = furi_string_size(line);
     const char* line_cstr = furi_string_get_cstr(line);
 
@@ -339,7 +340,9 @@ static bool ducky_script_preload(BadUsbScript* bad_usb, File* script_file) {
         }
     }
 
+    if(!ducky3_adapter_prepare(bad_usb, script_file)) return false;
     bad_usb->hid_inst = bad_usb->hid->init(bad_usb->hid_cfg);
+    bad_usb->hid_initialized = true;
     bad_usb->hid->set_state_callback(bad_usb->hid_inst, bad_usb_hid_state_callback, bad_usb);
 
     storage_file_seek(script_file, 0, true);
@@ -368,6 +371,8 @@ static int32_t ducky_script_execute_next(BadUsbScript* bad_usb, File* script_fil
             return delay_val + bad_usb->defdelay;
         }
     }
+
+    if(bad_usb->ducky3) return ducky3_adapter_next(bad_usb);
 
     furi_string_set(bad_usb->line_prev, bad_usb->line);
     furi_string_reset(bad_usb->line);
@@ -507,6 +512,9 @@ static int32_t bad_usb_worker(void* context) {
                 bad_usb->repeat_cnt = 0;
                 bad_usb->key_hold_nb = 0;
                 bad_usb->file_end = false;
+                ducky3_adapter_reset(bad_usb);
+                furi_string_reset(bad_usb->line);
+                furi_string_reset(bad_usb->line_prev);
                 storage_file_seek(script_file, 0, true);
                 worker_state = BadUsbStateRunning;
                 bad_usb->st.elapsed = 0;
@@ -533,7 +541,11 @@ static int32_t bad_usb_worker(void* context) {
                 bad_usb->stringdelay = 0;
                 bad_usb->defstringdelay = 0;
                 bad_usb->repeat_cnt = 0;
+                bad_usb->key_hold_nb = 0;
                 bad_usb->file_end = false;
+                ducky3_adapter_reset(bad_usb);
+                furi_string_reset(bad_usb->line);
+                furi_string_reset(bad_usb->line_prev);
                 storage_file_seek(script_file, 0, true);
                 // extra time for PC to recognize Flipper as keyboard
                 flags = furi_thread_flags_wait(
@@ -674,6 +686,10 @@ static int32_t bad_usb_worker(void* context) {
             FURI_LOG_D(WORKER_TAG, "delay wait");
             uint32_t delay = (bad_usb->stringdelay == 0) ? bad_usb->defstringdelay :
                                                            bad_usb->stringdelay;
+            if(bad_usb->ducky3) {
+                uint32_t jitter = ducky3_jitter(bad_usb->ducky3);
+                if(jitter) delay += furi_hal_random_get() % (jitter + 1);
+            }
             uint32_t flags = bad_usb_flags_get(
                 WorkerEvtEnd | WorkerEvtStartStop | WorkerEvtPauseResume | WorkerEvtDisconnect,
                 delay);
@@ -724,8 +740,12 @@ static int32_t bad_usb_worker(void* context) {
         }
     }
 
-    bad_usb->hid->set_state_callback(bad_usb->hid_inst, NULL, NULL);
-    bad_usb->hid->deinit(bad_usb->hid_inst);
+    if(bad_usb->hid_initialized) {
+        bad_usb->hid->set_state_callback(bad_usb->hid_inst, NULL, NULL);
+        bad_usb->hid->release_all(bad_usb->hid_inst);
+        bad_usb->hid->deinit(bad_usb->hid_inst);
+    }
+    ducky3_adapter_free(bad_usb);
 
     storage_file_close(script_file);
     storage_file_free(script_file);
@@ -751,7 +771,7 @@ BadUsbScript* bad_usb_script_open(
     bool load_id_cfg) {
     furi_assert(file_path);
 
-    BadUsbScript* bad_usb = malloc(sizeof(BadUsbScript));
+    BadUsbScript* bad_usb = calloc(1, sizeof(BadUsbScript));
     bad_usb->file_path = furi_string_alloc();
     furi_string_set(bad_usb->file_path, file_path);
     bad_usb_script_set_default_keyboard_layout(bad_usb);
@@ -763,7 +783,7 @@ BadUsbScript* bad_usb_script_open(
     bad_usb->load_id_cfg = load_id_cfg;
     bad_usb->hid = bad_usb_hid_get_interface(*bad_usb->interface);
 
-    bad_usb->thread = furi_thread_alloc_ex("BadUsbWorker", 2048, bad_usb_worker, bad_usb);
+    bad_usb->thread = furi_thread_alloc_ex("BadUsbWorker", 4096, bad_usb_worker, bad_usb);
     furi_thread_start(bad_usb->thread);
     return bad_usb;
 } //-V773

@@ -4,6 +4,7 @@
 #include "scenes/bad_usb_scene.h"
 #include "helpers/ducky_script.h"
 #include "helpers/bad_usb_hid.h"
+#include "helpers/bad_usb_profiles.h"
 
 #include <gui/gui.h>
 #include <assets_icons.h>
@@ -54,6 +55,8 @@ struct BadUsbApp {
     BadUsbScript* bad_usb_script;
 
     BadUsbHidInterface interface;
+    uint8_t ble_profile;
+    BleProfileHidExtParams ble_profiles[BAD_USB_BLE_PROFILE_COUNT];
     BadUsbHidConfig user_hid_cfg;
     BadUsbHidConfig script_hid_cfg;
 };

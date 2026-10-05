@@ -40,6 +40,7 @@ static bool bt_keys_storage_save(BtKeysStorage* instance) {
 
     size_t total_size = sizeof(BtKeysStorageFile) + instance->current_size;
     BtKeysStorageFile* save_data = malloc(total_size);
+    if(!save_data) return false;
 
     memcpy(&save_data->root_keys, &instance->root_keys, sizeof(GapRootSecurityKeys));
 
@@ -115,7 +116,7 @@ bool bt_keys_storage_delete(BtKeysStorage* instance) {
 BtKeysStorage* bt_keys_storage_alloc(const char* keys_storage_path) {
     furi_assert(keys_storage_path);
 
-    BtKeysStorage* instance = malloc(sizeof(BtKeysStorage));
+    BtKeysStorage* instance = calloc(1, sizeof(BtKeysStorage));
     // Set default nvm ram parameters
     furi_hal_bt_get_key_storage_buff(&instance->nvm_sram_buff, &instance->nvm_sram_buff_size);
     // Set key storage file
@@ -271,6 +272,13 @@ bool bt_keys_storage_load(BtKeysStorage* instance) {
     furi_assert(instance);
 
     const char* file_path = furi_string_get_cstr(instance->file_path);
+    // A missing/new/corrupt profile must start empty rather than inherit the
+    // previous identity's SRAM bonds or root security keys.
+    furi_hal_bt_nvm_sram_sem_acquire();
+    memset(instance->nvm_sram_buff, 0, instance->nvm_sram_buff_size);
+    instance->current_size = 0;
+    furi_hal_bt_nvm_sram_sem_release();
+    bt_keys_storage_regenerate_root_keys(instance);
     size_t payload_size;
     uint8_t file_version;
     if(!bt_keys_storage_validate_file(file_path, &payload_size, &file_version)) {
@@ -278,8 +286,16 @@ bool bt_keys_storage_load(BtKeysStorage* instance) {
         return false;
     }
 
+    if(payload_size >
+           instance->nvm_sram_buff_size +
+               (file_version == BT_KEYS_STORAGE_VERSION ? sizeof(GapRootSecurityKeys) : 0) ||
+       (file_version == BT_KEYS_STORAGE_VERSION && payload_size < sizeof(GapRootSecurityKeys))) {
+        FURI_LOG_E(TAG, "Invalid key storage payload size");
+        return false;
+    }
     bool loaded = false;
     uint8_t* file_data = malloc(payload_size);
+    if(!file_data) return false;
 
     do {
         if(!saved_struct_load(

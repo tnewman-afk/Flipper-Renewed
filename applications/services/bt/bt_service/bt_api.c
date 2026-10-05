@@ -51,9 +51,11 @@ void bt_set_status_changed_callback(Bt* bt, BtStatusChangedCallback callback, vo
 
 void bt_forget_bonded_devices(Bt* bt) {
     furi_check(bt);
-    BtMessage message = {.type = BtMessageTypeForgetBondedDevices};
+    BtMessage message = {
+        .lock = api_lock_alloc_locked(), .type = BtMessageTypeForgetBondedDevices};
     furi_check(
         furi_message_queue_put(bt->message_queue, &message, FuriWaitForever) == FuriStatusOk);
+    api_lock_wait_unlock_and_free(message.lock);
 }
 
 void bt_keys_storage_set_storage_path(Bt* bt, const char* keys_storage_path) {
@@ -65,7 +67,14 @@ void bt_keys_storage_set_storage_path(Bt* bt, const char* keys_storage_path) {
     FuriString* path = furi_string_alloc_set(keys_storage_path);
     storage_common_resolve_path_and_ensure_app_directory(storage, path);
 
-    bt_keys_storage_set_file_path(bt->keys_storage, furi_string_get_cstr(path));
+    BtMessage message = {
+        .lock = api_lock_alloc_locked(),
+        .type = BtMessageTypeSetKeysStoragePath,
+        .data.keys_storage_path = furi_string_get_cstr(path),
+    };
+    furi_check(
+        furi_message_queue_put(bt->message_queue, &message, FuriWaitForever) == FuriStatusOk);
+    api_lock_wait_unlock_and_free(message.lock);
 
     furi_string_free(path);
     furi_record_close(RECORD_STORAGE);
@@ -75,5 +84,5 @@ void bt_keys_storage_set_default_path(Bt* bt) {
     furi_check(bt);
     furi_check(bt->keys_storage);
 
-    bt_keys_storage_set_file_path(bt->keys_storage, BT_KEYS_STORAGE_PATH);
+    bt_keys_storage_set_storage_path(bt, BT_KEYS_STORAGE_PATH);
 }

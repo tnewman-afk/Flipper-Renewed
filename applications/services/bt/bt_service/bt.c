@@ -155,6 +155,8 @@ static void bt_battery_level_changed_callback(const void* _event, void* context)
 
 Bt* bt_alloc(void) {
     Bt* bt = malloc(sizeof(Bt));
+    bt->keys_storage_generation = 0;
+    bt->keys_storage_transition = false;
     // Init default maximum packet size
     bt->max_packet_size = BLE_PROFILE_SERIAL_PACKET_SIZE_MAX;
     bt->current_profile = NULL;
@@ -331,10 +333,14 @@ static bool bt_on_gap_event_callback(GapEvent event, void* context) {
 static void bt_on_key_storage_change_callback(uint8_t* addr, uint16_t size, void* context) {
     furi_assert(context);
     Bt* bt = context;
+    if(bt->keys_storage_transition) return;
+    const uint32_t generation = bt->keys_storage_generation;
     BtMessage message = {
         .type = BtMessageTypeKeysStorageUpdated,
         .data.key_storage_data.start_address = addr,
-        .data.key_storage_data.size = size};
+        .data.key_storage_data.size = size,
+        .data.key_storage_data.generation = generation};
+    if(bt->keys_storage_transition || generation != bt->keys_storage_generation) return;
     furi_check(
         furi_message_queue_put(bt->message_queue, &message, FuriWaitForever) == FuriStatusOk);
 }
@@ -402,12 +408,23 @@ void bt_close_rpc_connection(Bt* bt) {
     }
 }
 
+static void bt_ignore_key_storage_change(uint8_t* address, uint16_t size, void* context) {
+    UNUSED(address);
+    UNUSED(size);
+    UNUSED(context);
+}
+
 static void bt_change_profile(Bt* bt, BtMessage* message) {
     if(furi_hal_bt_is_gatt_gap_supported()) {
         bt_settings_load(&bt->bt_settings);
 
         bt_close_rpc_connection(bt);
 
+        // Ignore old save callbacks while changing identities. Load SRAM before
+        // change_app restarts the controller, which consumes the new bond data.
+        bt->keys_storage_transition = true;
+        bt->keys_storage_generation++;
+        furi_hal_bt_set_key_storage_change_callback(bt_ignore_key_storage_change, bt);
         bt_keys_storage_load(bt->keys_storage);
 
         bt->current_profile = furi_hal_bt_change_app(
@@ -421,6 +438,7 @@ static void bt_change_profile(Bt* bt, BtMessage* message) {
             if(bt->bt_settings.enabled) {
                 furi_hal_bt_start_advertising();
             }
+            bt->keys_storage_transition = false;
             furi_hal_bt_set_key_storage_change_callback(bt_on_key_storage_change_callback, bt);
         } else {
             FURI_LOG_E(TAG, "Failed to start Bt App");
@@ -576,10 +594,18 @@ int32_t bt_srv(void* p) {
             // Display PIN code
             bt_pin_code_show(bt, message.data.pin_code);
         } else if(message.type == BtMessageTypeKeysStorageUpdated) {
-            bt_keys_storage_update(
-                bt->keys_storage,
-                message.data.key_storage_data.start_address,
-                message.data.key_storage_data.size);
+            if(!bt->keys_storage_transition &&
+               message.data.key_storage_data.generation == bt->keys_storage_generation) {
+                bt_keys_storage_update(
+                    bt->keys_storage,
+                    message.data.key_storage_data.start_address,
+                    message.data.key_storage_data.size);
+            }
+        } else if(message.type == BtMessageTypeSetKeysStoragePath) {
+            bt->keys_storage_transition = true;
+            furi_hal_bt_set_key_storage_change_callback(bt_ignore_key_storage_change, bt);
+            bt->keys_storage_generation++;
+            bt_keys_storage_set_file_path(bt->keys_storage, message.data.keys_storage_path);
         } else if(message.type == BtMessageTypeSetProfile) {
             bt_change_profile(bt, &message);
         } else if(message.type == BtMessageTypeDisconnect) {

@@ -17,6 +17,7 @@ typedef enum {
 
 typedef struct {
     BleProfileHidExtParams ble;
+    uint8_t ble_profile; /* Zero-based persistent identity slot. */
     FuriHalUsbHidConfig usb;
 } BadUsbHidConfig;
 
@@ -41,7 +42,7 @@ typedef struct {
 
 const BadUsbHidApi* bad_usb_hid_get_interface(BadUsbHidInterface interface);
 
-void bad_usb_hid_ble_remove_pairing(void);
+void bad_usb_hid_ble_remove_pairing(BadUsbHidConfig* hid_cfg);
 
 #ifdef __cplusplus
 }

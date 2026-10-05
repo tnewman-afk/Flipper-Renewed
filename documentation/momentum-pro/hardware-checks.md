@@ -1,0 +1,37 @@
+# Physical-device acceptance checklist
+
+The development environment has no connected Flipper Zero. These checks are **not yet performed**. Complete them before treating this development build as a daily-use firmware.
+
+## Installation
+
+* Back up `/badusb` and `/apps_data/bad_kb` from the SD card.
+* Install the full Momentum Pro updater package with qFlipper, or copy the extracted update folder to `SD/update` and run Update on the Flipper.
+* Confirm Bad KB opens, Config renders, extra apps remain available, and ordinary Flipper mobile-app Bluetooth still works.
+
+## Bluetooth profiles
+
+1. With existing upstream settings and host bonds, select Profile 1. Check name/MAC and automatic reconnection without re-pairing.
+2. Pair a different computer or phone with Profile 2. Set its own name and MAC; verify the first host cannot reconnect using Profile 1's bonds while Profile 2 is active.
+3. Switch 1 → 2 → 1 several times while idle. Confirm only the selected identity advertises, both sets of saved settings remain, and the intended host reconnects.
+4. Close BadKB, reboot, reopen. Confirm the selected profile, name, MAC and pairings persist.
+5. Repeat with Profiles 3–5 and check that all default MACs differ.
+6. With two hosts remembered by one slot, test reconnection in isolation and observe host auto-connect competition. Bond capacity remains the radio stack's limit.
+7. Remove pairing from Profile 2. Confirm Profile 1 still reconnects and normal Flipper mobile-app bonds remain. Forget/re-pair Profile 2 on its host.
+8. Turn Persist Pairing OFF and pair a fresh host. Confirm the resulting connection is not remembered after restart.
+9. Restore BLE defaults in Profile 3. Verify it receives that slot's distinct derived identity.
+10. On backed-up test data, remove or corrupt only Profile 4's bond file. Confirm it starts without another profile's bonds and can pair again.
+11. Exit BadKB and confirm serial/mobile-app Bluetooth is restored. Repeat with Bluetooth globally disabled/enabled as appropriate.
+12. On backed-up test data, use Settings → Bluetooth → Unpair All Devices. Verify all five slots require fresh pairing, names/MACs remain saved, and normal Bluetooth can pair and persist new bonds afterwards.
+
+## Scripts
+
+* Run representative existing unmarked scripts: literal `$` and `#` strings, keyboard layout changes, `REPEAT`, held keys, USB/BLE IDs, media/mouse commands and delayed strings.
+* Run `Pro_Ducky3/variables-loops.txt` and `Pro_Ducky3/functions.txt` into a blank text editor on USB, then BLE. Check exact text.
+* Pause/resume a loop and a function containing a delay; stop during jittered text and a long delay. Confirm no stuck keys.
+* On USB, test lock-key waits and save/restore against a host that sends HID LED reports; stop a wait before changing its lock key.
+* On BLE, confirm a lock-key wait reports the documented unsupported-feature error.
+* Open invalid scripts: mismatched END_IF, overlong line, unknown internal variable and unsupported ATTACKMODE. Confirm useful errors and safe exit without a crash.
+* Start a script a second time and verify variable/delay state resets; test STOP_PAYLOAD and RESTART_PAYLOAD separately.
+* Check a maximum-size new-mode script can open with available RAM and that low-memory failure shows a script error.
+
+Record device model, radio-stack type, host OS, build commit, result and any failure in a separate test log. Do not mark these checks passed from compiler or host-unit-test results alone.

@@ -32,10 +32,15 @@ bool bt_settings_scene_forget_dev_confirm_on_event(void* context, SceneManagerEv
         } else if(event.event == DialogExResultRight) {
             bt_keys_storage_set_default_path(app->bt);
             bt_forget_bonded_devices(app->bt);
+            bt_profile_restore_default(app->bt);
 
             // also remove keys for apps
             const char* keys_paths[] = {
                 EXT_PATH("apps_data/bad_kb/.bt_hid.keys"),
+                EXT_PATH("apps_data/bad_kb/.bt_hid.2.keys"),
+                EXT_PATH("apps_data/bad_kb/.bt_hid.3.keys"),
+                EXT_PATH("apps_data/bad_kb/.bt_hid.4.keys"),
+                EXT_PATH("apps_data/bad_kb/.bt_hid.5.keys"),
                 EXT_PATH("apps_data/hid_ble/.bt_hid.keys"),
                 EXT_PATH("apps_data/air_mouse/.bt_hid.keys"),
                 EXT_PATH("apps_data/vgm_air_mouse/.bt_hid.keys"),

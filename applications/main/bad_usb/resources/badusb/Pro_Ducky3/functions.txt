@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Open a blank text editor before running.
+FUNCTION TWICE()
+    RETURN ($count * 2)
+END_FUNCTION
+DELAY 1000
+VAR $count = 3
+VAR $result = TWICE()
+IF ($result == 6) THEN
+    STRINGLN Function result: $result
+ELSE
+    STRINGLN Unexpected result
+END_IF

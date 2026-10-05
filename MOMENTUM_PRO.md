@@ -1,0 +1,38 @@
+# Momentum Pro
+
+Private development fork of [Momentum Firmware](https://github.com/Next-Flip/Momentum-Firmware), based on **dev commit `d3f89dfe2ef6b01839201598e9be1590cba80322`**. The extra apps remain pinned to Momentum-Apps commit `55a446b1b01bf2a2f98161d704e62cc47075ad30` and are included in full updater builds.
+
+Momentum Pro adds five persistent BadKB Bluetooth identities and an independent text interpreter for the DuckyScript 3.0 language core. It is not an official Hak5 implementation and does not support every Rubber Ducky device command. Existing scripts use the original interpreter unless they opt in.
+
+* [Bluetooth profiles: setup, switching, migration and troubleshooting](documentation/momentum-pro/bluetooth-profiles.md)
+* [DuckyScript 3: tutorial, command reference and compatibility](documentation/momentum-pro/ducky-script-3.md)
+* [Source inspection, implementation and verification](documentation/momentum-pro/development.md)
+* [Physical-device acceptance checks](documentation/momentum-pro/hardware-checks.md)
+
+## Quick start
+
+1. Install the full Momentum Pro updater package. BadKB depends on the changed Bluetooth service, so installing just the FAP on stock Momentum is insufficient for profile isolation.
+2. Open **Bad KB**, select a script, press **Left / Config**, set **Connection → BLE**, then choose **BLE Profile → 1–5**. Configure that profile's device name, MAC and pairing settings. Return to the script and pair from your computer or phone.
+3. To use structured scripts, save a plaintext `.txt` file in `SD/badusb`, with `REM DUCKY3` near the start. Select the file in BadKB and press **OK** to run. Open an empty text editor first for the included harmless examples.
+
+```text
+REM DUCKY3
+DELAY 1000
+VAR $count = 3
+WHILE ($count > 0)
+    STRINGLN Momentum Pro test $count
+    $count = ($count - 1)
+END_WHILE
+```
+
+## Build and test
+
+```sh
+git submodule update --init --recursive --jobs 8
+python3 tests/momentum_pro/test_ducky3.py
+python3 tests/momentum_pro/test_adapter_boundary.py
+python3 tests/momentum_pro/test_bt_keys.py
+./fbt updater_package
+```
+
+The firmware source, build tools and GPL-3.0 attribution are retained. Upstream's original introduction follows in `ReadMe.md`; this document describes the private fork's changes.

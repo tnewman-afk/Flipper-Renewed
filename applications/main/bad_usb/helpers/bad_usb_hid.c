@@ -1,5 +1,6 @@
 #include "bad_usb_hid.h"
 #include "ble_hid_ext_profile.h"
+#include "bad_usb_profiles.h"
 #include <bt/bt_service/bt.h>
 #include <bt/bt_service/bt_i.h>
 #include <storage/storage.h>
@@ -143,17 +144,28 @@ void hid_ble_adjust_config(BadUsbHidConfig* hid_cfg) {
         uint16_t badusb_mac_xor = 0x0002;
         hid_cfg->ble.mac[0] ^= badusb_mac_xor;
         hid_cfg->ble.mac[1] ^= badusb_mac_xor >> 8;
+        hid_cfg->ble.mac[0] ^= hid_cfg->ble_profile;
     }
 
     if(hid_cfg->ble.name[0] == '\0') {
         // Derive badusb name from Flipper name
         const char* badusb_device_name_prefix = "BadKB";
-        snprintf(
-            hid_cfg->ble.name,
-            sizeof(hid_cfg->ble.name),
-            "%s %s",
-            badusb_device_name_prefix,
-            furi_hal_version_get_name_ptr());
+        if(hid_cfg->ble_profile) {
+            snprintf(
+                hid_cfg->ble.name,
+                sizeof(hid_cfg->ble.name),
+                "%s P%u %s",
+                badusb_device_name_prefix,
+                hid_cfg->ble_profile + 1,
+                furi_hal_version_get_name_ptr());
+        } else {
+            snprintf(
+                hid_cfg->ble.name,
+                sizeof(hid_cfg->ble.name),
+                "%s %s",
+                badusb_device_name_prefix,
+                furi_hal_version_get_name_ptr());
+        }
     }
 
     if(hid_cfg->ble.pairing >= GapPairingCount) {
@@ -162,7 +174,7 @@ void hid_ble_adjust_config(BadUsbHidConfig* hid_cfg) {
 }
 
 void* hid_ble_init(BadUsbHidConfig* hid_cfg) {
-    BleHidInstance* ble_hid = malloc(sizeof(BleHidInstance));
+    BleHidInstance* ble_hid = calloc(1, sizeof(BleHidInstance));
     ble_hid->bt = furi_record_open(RECORD_BT);
     ble_hid->bt->suppress_pin_screen = true;
     bt_disconnect(ble_hid->bt);
@@ -170,7 +182,9 @@ void* hid_ble_init(BadUsbHidConfig* hid_cfg) {
     // Wait 2nd core to update nvm storage
     furi_delay_ms(200);
 
-    bt_keys_storage_set_storage_path(ble_hid->bt, APP_DATA_PATH(HID_BT_KEYS_STORAGE_NAME));
+    char keys_path[128];
+    bad_usb_profile_keys_path(hid_cfg->ble_profile, keys_path, sizeof(keys_path));
+    bt_keys_storage_set_storage_path(ble_hid->bt, keys_path);
 
     hid_ble_adjust_config(hid_cfg);
     ble_hid->profile = bt_profile_start(ble_hid->bt, ble_profile_hid_ext, &hid_cfg->ble);
@@ -300,7 +314,7 @@ const BadUsbHidApi* bad_usb_hid_get_interface(BadUsbHidInterface interface) {
     }
 }
 
-void bad_usb_hid_ble_remove_pairing(void) {
+void bad_usb_hid_ble_remove_pairing(BadUsbHidConfig* hid_cfg) {
     Bt* bt = furi_record_open(RECORD_BT);
     bt_disconnect(bt);
 
@@ -309,7 +323,13 @@ void bad_usb_hid_ble_remove_pairing(void) {
 
     furi_hal_bt_stop_advertising();
 
-    bt_keys_storage_set_storage_path(bt, APP_DATA_PATH(HID_BT_KEYS_STORAGE_NAME));
+    char keys_path[128];
+    bad_usb_profile_keys_path(hid_cfg->ble_profile, keys_path, sizeof(keys_path));
+    bt_keys_storage_set_storage_path(bt, keys_path);
+    // Load this identity before clearing its bonds; never clear the serial identity.
+    hid_ble_adjust_config(hid_cfg);
+    furi_check(bt_profile_start(bt, ble_profile_hid_ext, &hid_cfg->ble));
+    furi_hal_bt_stop_advertising();
     bt_forget_bonded_devices(bt);
 
     // Wait 2nd core to update nvm storage

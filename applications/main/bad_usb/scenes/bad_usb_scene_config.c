@@ -6,7 +6,8 @@ enum ConfigIndex {
 };
 
 enum ConfigIndexBle {
-    ConfigIndexBlePersistPairing = ConfigIndexConnection + 1,
+    ConfigIndexBleProfile = ConfigIndexConnection + 1,
+    ConfigIndexBlePersistPairing,
     ConfigIndexBlePairingMode,
     ConfigIndexBleSetDeviceName,
     ConfigIndexBleSetMacAddress,
@@ -44,6 +45,12 @@ void bad_usb_scene_config_ble_persist_pairing_callback(VariableItem* item) {
     // Set in user config to save in settings file
     bad_usb->user_hid_cfg.ble.bonding = value;
     variable_item_set_current_value_text(item, value ? "ON" : "OFF");
+}
+
+static void bad_usb_scene_config_ble_profile_callback(VariableItem* item) {
+    BadUsbApp* app = variable_item_get_context(item);
+    bad_usb_profiles_select(app, variable_item_get_current_value_index(item));
+    view_dispatcher_send_custom_event(app->view_dispatcher, ConfigIndexBleProfile);
 }
 
 const char* const ble_pairing_mode_names[GapPairingCount] = {
@@ -85,6 +92,15 @@ static void draw_menu(BadUsbApp* bad_usb) {
 
     if(bad_usb->interface == BadUsbHidInterfaceBle) {
         BleProfileHidExtParams* ble_hid_cfg = &bad_usb->script_hid_cfg.ble;
+        item = variable_item_list_add(
+            var_item_list,
+            "BLE Profile",
+            BAD_USB_BLE_PROFILE_COUNT,
+            bad_usb_scene_config_ble_profile_callback,
+            bad_usb);
+        variable_item_set_current_value_index(item, bad_usb->ble_profile);
+        static const char* const names[] = {"1", "2", "3", "4", "5"};
+        variable_item_set_current_value_text(item, names[bad_usb->ble_profile]);
 
         item = variable_item_list_add(
             var_item_list,
@@ -163,6 +179,11 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
         }
         if(bad_usb->interface == BadUsbHidInterfaceBle) {
             switch(event.event) {
+            case ConfigIndexBleProfile:
+                draw_menu(bad_usb);
+                variable_item_list_set_selected_item(
+                    bad_usb->var_item_list, ConfigIndexBleProfile);
+                break;
             case ConfigIndexBleSetDeviceName:
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleName);
                 break;
@@ -258,5 +279,6 @@ void bad_usb_scene_config_on_exit(void* context) {
     BadUsbApp* bad_usb = context;
     VariableItemList* var_item_list = bad_usb->var_item_list;
 
+    bad_usb_profiles_save(bad_usb);
     variable_item_list_reset(var_item_list);
 }

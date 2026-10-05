@@ -8,6 +8,8 @@ extern "C" {
 #include <furi_hal.h>
 #include "ducky_script.h"
 #include "bad_usb_hid.h"
+#include "ducky3.h"
+#include <storage/storage.h>
 
 #define SCRIPT_STATE_ERROR        (-1)
 #define SCRIPT_STATE_END          (-2)
@@ -29,6 +31,13 @@ struct BadUsbScript {
     void* hid_inst;
     FuriThread* thread;
     BadUsbState st;
+    bool hid_initialized;
+    Ducky3* ducky3;
+    File* ducky3_file;
+    uint32_t* ducky3_offsets;
+    uint16_t ducky3_line_count;
+    uint8_t ducky3_saved_leds;
+    uint8_t ducky3_wait_mask, ducky3_wait_mode, ducky3_wait_initial;
 
     FuriString* file_path;
     uint8_t file_buf[FILE_BUFFER_LEN + 1];
@@ -77,6 +86,8 @@ bool ducky_altchar(BadUsbScript* bad_usb, const char* charcode);
 bool ducky_altstring(BadUsbScript* bad_usb, const char* param);
 
 bool ducky_string(BadUsbScript* bad_usb, const char* param);
+
+int32_t ducky_parse_line(BadUsbScript* bad_usb, FuriString* line);
 
 int32_t ducky_execute_cmd(BadUsbScript* bad_usb, const char* line);
 

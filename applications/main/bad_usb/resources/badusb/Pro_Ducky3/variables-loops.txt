@@ -1,0 +1,9 @@
+REM DUCKY3
+REM Open a blank text editor before running.
+DELAY 1000
+DEFINE #TITLE Momentum Pro
+VAR $remaining = 3
+WHILE ($remaining > 0)
+    STRINGLN #TITLE: line $remaining
+    $remaining = ($remaining - 1)
+END_WHILE

@@ -23,7 +23,7 @@ void bad_usb_scene_confirm_unpair_on_enter(void* context) {
         context);
 
     widget_add_text_box_element(
-        widget, 0, 0, 128, 64, AlignCenter, AlignTop, "\e#Unpair the Device?\e#\n", false);
+        widget, 0, 0, 128, 64, AlignCenter, AlignTop, "\e#Unpair This Profile?\e#\n", false);
 
     view_dispatcher_switch_to_view(bad_usb->view_dispatcher, BadUsbAppViewWidget);
 }
@@ -36,7 +36,7 @@ bool bad_usb_scene_confirm_unpair_on_event(void* context, SceneManagerEvent even
     if(event.type == SceneManagerEventTypeCustom) {
         consumed = true;
         if(event.event == GuiButtonTypeRight) {
-            bad_usb_hid_ble_remove_pairing();
+            bad_usb_hid_ble_remove_pairing(&bad_usb->script_hid_cfg);
             scene_manager_next_scene(scene_manager, BadUsbSceneDone);
         } else if(event.event == GuiButtonTypeLeft) {
             scene_manager_previous_scene(scene_manager);

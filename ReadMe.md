@@ -1,3 +1,12 @@
+# Momentum Pro private development fork
+
+This repository is Momentum Pro, based on Momentum's `dev` branch with its extra apps.
+See [Momentum Pro documentation](MOMENTUM_PRO.md) for Bluetooth profiles, the opt-in
+DuckyScript 3 language interpreter, compatibility, build instructions and testing limits.
+The upstream project introduction and credits are retained below.
+
+---
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo_dark.png">

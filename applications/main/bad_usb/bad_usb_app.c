@@ -146,7 +146,9 @@ static void bad_usb_load_settings(BadUsbApp* app) {
 static void bad_usb_save_settings(BadUsbApp* app) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* fff = flipper_format_file_alloc(storage);
-    BadUsbHidConfig* hid_cfg = &app->user_hid_cfg;
+    BadUsbHidConfig legacy_cfg = app->user_hid_cfg;
+    legacy_cfg.ble = app->ble_profiles[0];
+    BadUsbHidConfig* hid_cfg = &legacy_cfg;
     uint32_t temp_uint = 0;
 
     if(flipper_format_file_open_always(fff, BAD_USB_SETTINGS_PATH)) {
@@ -192,7 +194,7 @@ void bad_usb_app_show_loading_popup(BadUsbApp* app, bool show) {
 }
 
 BadUsbApp* bad_usb_app_alloc(char* arg) {
-    BadUsbApp* app = malloc(sizeof(BadUsbApp));
+    BadUsbApp* app = calloc(1, sizeof(BadUsbApp));
 
     app->bad_usb_script = NULL;
 
@@ -203,6 +205,7 @@ BadUsbApp* bad_usb_app_alloc(char* arg) {
     }
 
     bad_usb_load_settings(app);
+    bad_usb_profiles_load(app);
 
     app->gui = furi_record_open(RECORD_GUI);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
@@ -308,6 +311,7 @@ void bad_usb_app_free(BadUsbApp* app) {
     furi_record_close(RECORD_NOTIFICATION);
     furi_record_close(RECORD_DIALOGS);
 
+    bad_usb_profiles_save(app);
     bad_usb_save_settings(app);
 
     furi_string_free(app->file_path);
