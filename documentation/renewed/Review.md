@@ -15,7 +15,7 @@ The six inherited commits span **1,346 changed files, 105,130 insertions and 20,
 | `4831ff697` · AES | Keep the ROM-table configuration. The linked F7 ELF places the four AES lookup tables in read-only flash. These symbols total 2,560 bytes. Avoid inferring a measured runtime heap gain from that figure. |
 | `88dd6e035` · ESP | The ROM comparison expected 32 hexadecimal characters. Passing the 16 raw digest bytes could fail the check or overread the buffer. The worker now formats the digest, stages and rereads backups, and validates the full restore file before erase. |
 | `1a1f732ab` · documentation | Replaced blanket performance and compatibility claims with [sources](FirmwareComparison.md), a [measurement method](Battery.md) and an explicit [hardware checklist](TestPlan.md). |
-| `7bef80250` · branding | Retain the Renewed label, R icon and legacy Momentum routing. The updater is named `renewed-dev-<hash>`. Older internal paths and symbols remain for compatibility. Verify the visible screens and old shortcuts on a device. |
+| `7bef80250` · branding | Retain the Renewed label, R icon and legacy Momentum routing. The original build split the origin at the space and only recorded Flipper. The build now passes the full name as one argument and defines both `FW_ORIGIN_FlipperRenewed` and `FW_ORIGIN_Momentum` for source compatibility. The updater is named `renewed-dev-<hash>`. Older internal paths and symbols remain for compatibility. Verify the visible screens and old shortcuts on a device. |
 
 ## Follow-up code to review first
 
@@ -37,7 +37,7 @@ The six inherited commits span **1,346 changed files, 105,130 insertions and 20,
 
 ## Evidence and reproduction
 
-The local comparison starts at `7bef80250`, the last inherited commit. Its main image is 878,540 bytes, leaving 2,100 bytes before the pinned light BLE radio. The updater check reads the DFU payload, checks all three CRCs, compares the radio to the pinned binary, verifies the resources and checks the ELF metadata of the packaged apps and plugins. Use the exact hashes and byte counts in the build report alongside the review package.
+The local comparison starts at `7bef80250`, the last inherited commit. Its main image is 878,540 bytes, leaving 2,100 bytes before the pinned light BLE radio. The updater check reads the DFU payload, checks the full firmware origin and all three CRCs, compares the radio to the pinned binary, verifies the resources and checks the ELF metadata of the packaged apps and plugins. Use the exact hashes and byte counts in the build report alongside the review package.
 
 The Windows host runs used Clang targeting the Microsoft runtime and AddressSanitizer. The test launcher supplied the POSIX line reader missing on Windows and allowed five existing Clang integer-narrowing warnings in the legacy parser. Production parser code was unchanged. Linux GCC with AddressSanitizer and UndefinedBehaviorSanitizer is configured in the [workflow](../../.github/workflows/flipper-renewed.yml). A hosted CI run is still outstanding.
 

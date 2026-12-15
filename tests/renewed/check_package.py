@@ -48,6 +48,7 @@ def verify_firmware(config, parts):
     dfu = parts[config["Firmware"]]
     require(dfu[:6] == b"DfuSe\x01" and dfu[10:17] == b"\x01Target", "Unexpected DFU format")
     require(zlib.crc32(dfu) == 0xFFFFFFFF, "Bad DFU CRC")
+    require(b"Flipper Renewed\0" in dfu, "Firmware origin missing or truncated")
     count, base, length = unpack_from("<III", dfu, 281)
     require(count == 1 and base == 0x08000000 and len(dfu) == length + 293 + 16, "Bad DFU range")
     radio = little("Radio address")

@@ -27,7 +27,8 @@ def generate(env):
                             "-t",
                             "${TARGET_HW}",
                             "--fw-origin",
-                            "${FIRMWARE_ORIGIN}",
+                            # A list keeps a multi-word origin in one argument.
+                            "${[FIRMWARE_ORIGIN]}",
                             "-o",
                             "${TARGET.dir.posix}",
                             "--dir",

@@ -121,12 +121,13 @@ lib_targets = env.BuildModules(
     ],
 )
 
-# Configure firmware origin definitions
-env.Append(
-    CPPDEFINES=[
-        env.subst("FW_ORIGIN_${FIRMWARE_ORIGIN}"),
-    ]
-)
+# The display name may contain spaces. Each CPP define must be one identifier.
+origin = env.subst("${FIRMWARE_ORIGIN}")
+if origin == "Flipper Renewed":
+    # Pinned apps use the Momentum conditional for shared settings and UI APIs.
+    env.Append(CPPDEFINES=["FW_ORIGIN_FlipperRenewed", "FW_ORIGIN_Momentum"])
+else:
+    env.Append(CPPDEFINES=["FW_ORIGIN_" + "".join(origin.split())])
 
 
 # Now, env is fully set up with everything to build apps
