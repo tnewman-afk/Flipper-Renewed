@@ -12,7 +12,11 @@ Ribbon becomes the default once on upgrade. Change it under **Renewed → Interf
 
 ![Update confirmation followed by the seven tour screens](images/tour.png)
 
-Up to three matching files appear per app, drawn from the 12 most recent supported paths on the card. The list includes IR remotes and sequences, NFC, RFID, iButton, Sub-GHz, scripts and apps. Paths in `/ext/.recents` are plain text. Remove that file with the card offline to clear this history.
+Up to 40 files appear per app, most used first. Each open counts fully at first, half after four weeks and a quarter after twelve, so files used often stay near the top and the newest of equally used files comes first. The Flipper remembers the 200 files opened most recently. The list includes IR remotes and sequences, NFC, RFID, iButton, Sub-GHz, scripts and apps. The ten most used apps show their own names and icons. Further apps show their file names, because reading each app's name means opening it.
+
+Deleting a file in Archive removes it from the list. A file deleted or moved some other way stays listed until it is chosen. The Flipper then lights red and buzzes, forgets the file and returns to **Open**.
+
+Each line of `/ext/.recents` is plain text: the number of opens, the Unix time of the last open, then the path. Lists from earlier builds hold bare paths. They count as one old open each and convert when the next file is opened. Remove the file with the card offline to clear this history.
 
 ## BadBT devices
 

@@ -1,10 +1,16 @@
 #include "recents.h"
 
 #include <furi.h>
+#include <furi_hal_rtc.h>
+#include <inttypes.h>
+#include <stdlib.h>
 #include <storage/storage.h>
-#include <toolbox/stream/file_stream.h>
+#include <toolbox/stream/buffered_file_stream.h>
 
-#define RECENTS_PATH EXT_PATH(".recents")
+#define RECENTS_PATH     EXT_PATH(".recents")
+#define RECENTS_TEMP     EXT_PATH(".recents.tmp")
+#define RECENTS_HITS_MAX 9999u
+#define RECENTS_HALF_H   672u // hours for an open to count half as much: four weeks
 
 static FuriMutex* recents_lock(void) {
     static FuriMutex* mutex = NULL;
@@ -35,35 +41,79 @@ static bool recents_wanted(const char* path) {
            !strncmp(path, EXT_PATH("badusb/"), sizeof(EXT_PATH("badusb/")) - 1);
 }
 
-// Rewrite the list with path first, or without it, keeping the newest RECENTS_MAX
+// A line is "opens last-opened-unix-time path"; older firmware wrote the path alone
+static const char* recents_parse(const char* line, uint32_t* hits, uint32_t* last) {
+    *hits = 1;
+    *last = 0;
+    if(*line != '/') {
+        char* end;
+        *hits = strtoul(line, &end, 10);
+        *last = strtoul(end, &end, 10);
+        while(*end == ' ')
+            end++;
+        line = end;
+    }
+    return line;
+}
+
+// Each open counts for less as it ages, half after four weeks and a quarter after twelve, so
+// files used often lead for months and the newest of equally used files comes first.
+// 500 per open keeps the largest product, 9999 opens now, within 32 bits.
+static uint32_t recents_score(uint32_t hits, uint32_t last, uint32_t now) {
+    const uint32_t hours = now > last ? (now - last) / 3600 : 0;
+    return MIN(hits, RECENTS_HITS_MAX) * (RECENTS_HALF_H * 500u) / (hours + RECENTS_HALF_H);
+}
+
+// Copy the list through a temporary file so memory use stays flat however long it is. The path
+// moves to the front with one more open, or leaves; past RECENTS_MAX the oldest go.
 static void recents_update(const char* path, bool add) {
     FuriMutex* mutex = recents_lock();
     Storage* storage = furi_record_open(RECORD_STORAGE);
-    Stream* stream = file_stream_alloc(storage);
-    FuriString* list = furi_string_alloc();
+    Stream* in = buffered_file_stream_alloc(storage);
+    Stream* out = buffered_file_stream_alloc(storage);
     FuriString* line = furi_string_alloc();
+    uint32_t hits = 0, last;
 
-    size_t kept = 0;
-    if(add) {
-        furi_string_cat_printf(list, "%s\n", path);
-        kept++;
+    bool found = false;
+    const bool listed = buffered_file_stream_open(in, RECENTS_PATH, FSAM_READ, FSOM_OPEN_EXISTING);
+    while(listed && !found && stream_read_line(in, line)) {
+        furi_string_trim(line);
+        found = !strcmp(recents_parse(furi_string_get_cstr(line), &hits, &last), path);
     }
-    if(file_stream_open(stream, RECENTS_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
-        while(kept < RECENTS_MAX && stream_read_line(stream, line)) {
-            furi_string_trim(line);
-            if(furi_string_empty(line) || furi_string_equal_str(line, path)) continue;
-            furi_string_cat_printf(list, "%s\n", furi_string_get_cstr(line));
+    if(!found) hits = 0;
+
+    // Nothing to forget leaves the file alone
+    if((add || found) &&
+       buffered_file_stream_open(out, RECENTS_TEMP, FSAM_WRITE, FSOM_CREATE_ALWAYS)) {
+        bool ok = true;
+        size_t kept = 0;
+        if(add) {
+            ok = stream_write_format(
+                out,
+                "%" PRIu32 " %" PRIu32 " %s\n",
+                MIN(hits + 1, RECENTS_HITS_MAX),
+                furi_hal_rtc_get_timestamp(),
+                path);
             kept++;
         }
-    }
-    file_stream_close(stream);
-    if(file_stream_open(stream, RECENTS_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS)) {
-        stream_write_string(stream, list);
+        if(listed) stream_rewind(in);
+        while(ok && listed && kept < RECENTS_MAX && stream_read_line(in, line)) {
+            furi_string_trim(line);
+            const char* entry = recents_parse(furi_string_get_cstr(line), &hits, &last);
+            if(*entry != '/' || !strcmp(entry, path)) continue;
+            ok = stream_write_format(out, "%" PRIu32 " %" PRIu32 " %s\n", hits, last, entry);
+            kept++;
+        }
+        buffered_file_stream_close(in);
+        // A failed write keeps the previous list rather than a cut-short one
+        if(buffered_file_stream_close(out) && ok) {
+            storage_common_rename(storage, RECENTS_TEMP, RECENTS_PATH);
+        }
     }
 
-    stream_free(stream);
+    stream_free(in);
+    stream_free(out);
     furi_string_free(line);
-    furi_string_free(list);
     furi_record_close(RECORD_STORAGE);
     furi_mutex_release(mutex);
 }
@@ -76,16 +126,21 @@ void recents_remove(const char* path) {
     if(path) recents_update(path, false);
 }
 
-void recents_foreach(bool (*callback)(const char* path, void* context), void* context) {
+void recents_foreach(
+    bool (*callback)(const char* path, uint32_t score, void* context),
+    void* context) {
     FuriMutex* mutex = recents_lock();
     Storage* storage = furi_record_open(RECORD_STORAGE);
-    Stream* stream = file_stream_alloc(storage);
+    Stream* stream = buffered_file_stream_alloc(storage);
     FuriString* line = furi_string_alloc();
+    const uint32_t now = furi_hal_rtc_get_timestamp();
+    uint32_t hits, last;
 
-    if(file_stream_open(stream, RECENTS_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
+    if(buffered_file_stream_open(stream, RECENTS_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
         while(stream_read_line(stream, line)) {
             furi_string_trim(line);
-            if(!furi_string_empty(line) && !callback(furi_string_get_cstr(line), context)) break;
+            const char* path = recents_parse(furi_string_get_cstr(line), &hits, &last);
+            if(*path == '/' && !callback(path, recents_score(hits, last, now), context)) break;
         }
     }
 

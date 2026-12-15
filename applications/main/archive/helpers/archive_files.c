@@ -4,6 +4,7 @@
 #include <applications/external/subghz_playlist/playlist_file.h>
 #include <applications/external/subghz_remote/subghz_remote_app_i.h>
 #include <applications/external/ir_remote/infrared_remote.h>
+#include <momentum/recents.h>
 
 #define TAG "Archive"
 
@@ -131,6 +132,8 @@ void archive_delete_file(void* context, const char* format, ...) {
 
     if(res) {
         archive_file_array_rm_selected(browser);
+        // The Ribbon menu stops listing it; files deleted elsewhere go when chosen there
+        if(!is_dir) recents_remove(furi_string_get_cstr(filename));
     }
 
     furi_string_free(filename);

@@ -51,7 +51,7 @@ The new work remains local. The previous publication request concerned the earli
 
 | Data | Notes |
 | --- | --- |
-| `/ext/.recents` | Up to 12 plain-text paths. Up to three matching files per app. |
+| `/ext/.recents` | Up to 200 lines of `opens last-unix-time path`, newest first. Ribbon shows up to 40 files per app, ranked by opens that count half after four weeks. Bare paths from earlier builds convert on the next open. |
 | `/ext/badusb/.badbt.devices` | Device addresses, profile associations, user labels and connection history. Existing script, profile and `bad_kb.fap` paths are retained. |
 | `/ext/u2f/` | `key.u2f` and `cnt.u2f` are shared with U2F. `passkeys.u2f` holds at most 24 discoverable credentials, with device-bound encryption and a chained integrity check. Treat the device, software, card and any backups as trusted. Deleting the Archive token affects all registrations. |
 | `/ext/infrared/*.irs` | Version 1 stores up to 32 inline decoded or raw steps, 2,048 raw timings total and delays of 100 ms to 10 s after the first step. Playback is checked every 100 ms and Back stops between steps. |

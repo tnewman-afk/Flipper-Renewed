@@ -9,6 +9,7 @@
 #include <toolbox/run_parallel.h>
 #include <archive/helpers/archive_helpers_ext.h>
 #include <momentum/recents.h>
+#include <notification/notification_messages.h>
 
 #include "loader.h"
 #include "loader_i.h"
@@ -118,23 +119,25 @@ typedef struct {
 LIST_DEF(MenuAppList, MenuApp, M_POD_OPLIST)
 #define M_OPL_MenuAppList_t() LIST_OPLIST(MenuAppList)
 
-// A recent file listed under the app that opens it (Ribbon menu style)
+// A file listed under the app that opens it (Ribbon menu style)
 typedef struct {
-    uint32_t item;
-    char* label;
-    char* path;
+    char* path; // the label follows the path's terminator in the same allocation
     const Icon* icon;
+    uint32_t item;
+    uint32_t score;
     bool own_icon;
 } RibbonFile;
 
-#define RIBBON_FILES_PER_APP 3
+#define RIBBON_FILES_PER_APP 40
+// Further apps show their file name: reading each one's name and icon means opening it
+#define RIBBON_APP_NAMES 10
 
 typedef struct {
     LoaderMenu* loader_menu;
     Menu* primary_menu;
     Submenu* settings_menu;
     MenuAppList_t apps_list;
-    RibbonFile ribbon[RECENTS_MAX];
+    RibbonFile* ribbon; // grouped by app, most used first
     size_t ribbon_count;
 } LoaderMenuApp;
 
@@ -315,19 +318,48 @@ static void loader_menu_rows_get(
     } else {
         RibbonFile* file = loader_menu_ribbon_file(app, index, row);
         furi_check(file);
-        *label = file->label;
+        *label = file->path + strlen(file->path) + 1;
         *icon = file->icon;
     }
 }
+
+static void loader_menu_ribbon_free_file(RibbonFile* file) {
+    if(file->own_icon) {
+        free((void*)file->icon->frames[0]);
+        free((void*)file->icon->frames);
+        free((void*)file->icon);
+    }
+    free(file->path);
+}
+
+static const MenuRowsProvider loader_menu_rows;
 
 static void loader_menu_rows_select(void* context, uint32_t index, size_t row) {
     LoaderMenuApp* app = context;
     if(index == LoaderMenuIndexSettings) {
         loader_menu_settings_menu_callback(NULL, InputTypeShort, row);
-    } else {
-        RibbonFile* file = loader_menu_ribbon_file(app, index, row);
-        if(file) run_with_default_app(file->path);
+        return;
     }
+    RibbonFile* file = loader_menu_ribbon_file(app, index, row);
+    if(!file) return;
+
+    // Files are only checked when chosen: checking every listed file would slow every opening
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    const bool exists = storage_file_exists(storage, file->path);
+    furi_record_close(RECORD_STORAGE);
+    if(exists) {
+        run_with_default_app(file->path);
+        return;
+    }
+
+    // Deleted or moved since it was opened: say so, forget it and return to Open
+    notification_message(furi_record_open(RECORD_NOTIFICATION), &sequence_error);
+    furi_record_close(RECORD_NOTIFICATION);
+    recents_remove(file->path);
+    loader_menu_ribbon_free_file(file);
+    app->ribbon_count--;
+    memmove(file, file + 1, (app->ribbon + app->ribbon_count - file) * sizeof(RibbonFile));
+    menu_set_rows_provider(app->primary_menu, &loader_menu_rows, app);
 }
 
 static bool loader_menu_rows_lists_files(void* context, uint32_t index) {
@@ -350,16 +382,12 @@ static const MenuRowsProvider loader_menu_rows = {
 
 typedef struct {
     LoaderMenuApp* app;
-    Storage* storage;
     ArchiveFile_t file;
-    FuriString* text;
 } RibbonScan;
 
-static bool loader_menu_ribbon_scan(const char* path, void* context) {
+static bool loader_menu_ribbon_scan(const char* path, uint32_t score, void* context) {
     RibbonScan* scan = context;
     LoaderMenuApp* app = scan->app;
-    if(app->ribbon_count >= COUNT_OF(app->ribbon)) return false;
-    if(!storage_file_exists(scan->storage, path)) return true;
 
     // The type comes from the path stored in the file entry, as in run_with_default_app()
     furi_string_set(scan->file.path, path);
@@ -376,47 +404,71 @@ static bool loader_menu_ribbon_scan(const char* path, void* context) {
         }
         if(!found) return true;
     }
-    if(loader_menu_rows_count(app, item) >= RIBBON_FILES_PER_APP) return true;
 
-    RibbonFile* file = &app->ribbon[app->ribbon_count++];
-    file->item = item;
-    file->path = strdup(path);
-    file->icon = ArchiveItemIcons[scan->file.type];
-    file->own_icon = false;
-    furi_string_set(scan->text, path);
-    const Icon* fap_icon;
-    if(item == LoaderMenuIndexApplications &&
-       loader_menu_load_fap_meta(scan->storage, scan->text, scan->text, &fap_icon)) {
-        // Apps are listed by their own name and icon
-        file->icon = fap_icon;
-        file->own_icon = true;
-    } else {
-        path_extract_filename_no_ext(path, scan->text);
+    // Insert in order: each app's files together, most used first, equals newest first
+    if(app->ribbon_count % 16 == 0) {
+        app->ribbon = realloc(app->ribbon, (app->ribbon_count + 16) * sizeof(RibbonFile));
     }
-    file->label = strdup(furi_string_get_cstr(scan->text));
+    size_t at = app->ribbon_count++;
+    for(; at && (app->ribbon[at - 1].item > item ||
+                 (app->ribbon[at - 1].item == item && app->ribbon[at - 1].score < score));
+        at--) {
+        app->ribbon[at] = app->ribbon[at - 1];
+    }
+    app->ribbon[at] = (RibbonFile){
+        .path = strdup(path),
+        .icon = ArchiveItemIcons[scan->file.type],
+        .item = item,
+        .score = score,
+    };
     return true;
 }
 
+// Keep each app's most used files and label them: apps by their own name and icon, files by name
+static void loader_menu_ribbon_label(LoaderMenuApp* app, Storage* storage, FuriString* text) {
+    size_t kept = 0, rank = 0;
+    uint32_t item = 0;
+    for(size_t i = 0; i < app->ribbon_count; i++) {
+        RibbonFile file = app->ribbon[i];
+        rank = i && file.item == item ? rank + 1 : 0;
+        item = file.item;
+        if(rank >= RIBBON_FILES_PER_APP) {
+            free(file.path);
+            continue;
+        }
+        furi_string_set(text, file.path);
+        const Icon* fap_icon;
+        if(item == LoaderMenuIndexApplications && rank < RIBBON_APP_NAMES &&
+           loader_menu_load_fap_meta(storage, text, text, &fap_icon)) {
+            file.icon = fap_icon;
+            file.own_icon = true;
+        } else {
+            path_extract_filename_no_ext(file.path, text);
+        }
+        const size_t length = strlen(file.path) + 1;
+        file.path = realloc(file.path, length + furi_string_size(text) + 1);
+        strcpy(file.path + length, furi_string_get_cstr(text));
+        app->ribbon[kept++] = file;
+    }
+    app->ribbon_count = kept;
+}
+
 static void loader_menu_build_ribbon(LoaderMenuApp* app, Storage* storage) {
-    RibbonScan scan = {.app = app, .storage = storage, .text = furi_string_alloc()};
+    RibbonScan scan = {.app = app};
     ArchiveFile_t_init(&scan.file);
     recents_foreach(loader_menu_ribbon_scan, &scan);
     ArchiveFile_t_clear(&scan.file);
-    furi_string_free(scan.text);
+    FuriString* text = furi_string_alloc();
+    loader_menu_ribbon_label(app, storage, text);
+    furi_string_free(text);
     menu_set_rows_provider(app->primary_menu, &loader_menu_rows, app);
 }
 
 static void loader_menu_free_ribbon(LoaderMenuApp* app) {
-    for(size_t i = 0; i < app->ribbon_count; i++) {
-        RibbonFile* file = &app->ribbon[i];
-        if(file->own_icon) {
-            free((void*)file->icon->frames[0]);
-            free((void*)file->icon->frames);
-            free((void*)file->icon);
-        }
-        free(file->label);
-        free(file->path);
-    }
+    for(size_t i = 0; i < app->ribbon_count; i++)
+        loader_menu_ribbon_free_file(&app->ribbon[i]);
+    free(app->ribbon);
+    app->ribbon = NULL;
     app->ribbon_count = 0;
 }
 
@@ -532,6 +584,7 @@ static void loader_menu_build_submenu(LoaderMenuApp* app, LoaderMenu* loader_men
 static LoaderMenuApp* loader_menu_app_alloc(LoaderMenu* loader_menu) {
     LoaderMenuApp* app = malloc(sizeof(LoaderMenuApp));
     app->loader_menu = loader_menu;
+    app->ribbon = NULL;
     app->ribbon_count = 0;
 
     // Primary menu
