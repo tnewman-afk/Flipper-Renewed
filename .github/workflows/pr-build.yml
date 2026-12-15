@@ -1,4 +1,4 @@
-# Build & analyze: build the firmware on each PR, on pushes to dev, and on-demand
+# Build & analyze: build the firmware on each PR, on pushes to main, and on-demand
 # ("Run workflow"); publish it as a downloadable artifact, and on PRs post a unified
 # report comment (build status + flash budget + public-API changes). Push/dispatch
 # runs (no PR) put the same report — minus the PR-only public-API section and Δ
@@ -32,11 +32,11 @@ name: Build & analyze
 
 on:
   push:
-    branches: [dev] # dev builds (active once this workflow is merged to dev)
+    branches: [main] # main builds
   pull_request:
   workflow_dispatch: # manual "Run workflow" button (appears once this is on the default branch)
 
-# Cancel an in-flight run when superseded: per PR for PRs, else per ref (pushes to dev
+# Cancel an in-flight run when superseded: per PR for PRs, else per ref (pushes to main
 # and manual dispatches).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -117,7 +117,7 @@ jobs:
         timeout-minutes: 10 # a hang must not run into the job timeout
         shell: bash
         env:
-          WORKFLOW_BRANCH_OR_TAG: dev
+          WORKFLOW_BRANCH_OR_TAG: main
         run: |
           V=build/f7-firmware-C/toolbox/version
           rm "$V.inc.h" "$V.json"
@@ -125,7 +125,7 @@ jobs:
           DIST_SUFFIX="$SUFFIX" ./fbt COMPACT=1 DEBUG=0 FBT_NO_SYNC="${FBT_NO_SYNC}" fw_dist
           # A relink that silently kept the PR's strings would bring the noise back
           cat "$V.json"
-          grep -q '"firmware_branch": "dev"' "$V.json"
+          grep -q '"firmware_branch": "main"' "$V.json"
           grep -q "\"firmware_commit\": \"$SUFFIX\"" "$V.json"
           grep -q "\"firmware_version\": \"$SUFFIX\"" "$V.json"
           [ build/f7-firmware-C/firmware.elf -nt "$V.inc.h" ]
@@ -153,7 +153,7 @@ jobs:
           # Only this repo's dev builds: a PR that edits this workflow can upload a fw-size too
           RUNS="$(gh api --paginate "repos/$REPO/actions/artifacts?name=fw-size&per_page=100" --jq "
             .artifacts[] | select(.expired | not) | .workflow_run
-            | select(.head_branch == \"dev\" and .head_repository_id == $REPO_ID)
+            | select(.head_branch == \"main\" and .head_repository_id == $REPO_ID)
             | \"\(.head_sha) \(.id)\"")"
           HISTORY="$(gh api "repos/$REPO/commits?sha=$BASE&per_page=100" --jq '.[].sha')"
           # "<run id> <sha> <commits behind BASE>" of the first commit in HISTORY with a run
@@ -200,7 +200,7 @@ jobs:
       # The script writes no fw_size.json without a measured firmware, so a failed
       # measurement never replaces a good baseline.
       - name: Upload size baseline
-        if: github.ref == 'refs/heads/dev' && steps.build.outcome == 'success'
+        if: github.ref == 'refs/heads/main' && steps.build.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 5
         uses: actions/upload-artifact@v7

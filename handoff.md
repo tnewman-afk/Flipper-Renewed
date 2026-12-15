@@ -1,6 +1,6 @@
 # Flipper Renewed handoff
 
-15 December 2026 · F7 development build · branch `dev`
+15 December 2026 · F7 development build · branch `main` (the only branch; `dev` was retired the same day)
 
 [Interface and controls](documentation/renewed/Interface.md) · [Device checklist](documentation/renewed/TestPlan.md) · [Build instructions](ReadMe.md#build-and-check)
 
@@ -37,7 +37,7 @@ Claude wrote the original `handoff.md` just before the usage limit. The file was
 | `2bc489798` | Replaced seven first-run frames, refreshed generated asset packs before packaging, expanded app and resource checks and added CI test steps. An intermediate updater contained 159 obsolete Momentum pack files left in the build cache. The corrected updater excludes them. |
 | `ca4092055` | Unified old app-name handling in the menu editor, launcher and keybind settings. Separated Security Key PIN retries from the desktop failed-unlock counter and added lockout feedback. |
 
-The new work remains local. The previous publication request concerned the earlier Codex edits. Publishing the revamp to the fork remains a separate owner decision. No upstream submission was made. Keep the history, GPL attribution, source pins and bundled-app submodule as described in [AGENTS.md](AGENTS.md).
+The new work remains local. The previous publication request concerned the earlier Codex edits. Publishing the revamp to the fork remains a separate owner decision. No upstream submission was made. Keep the history, GPL attribution and bundled sources as described in [AGENTS.md](AGENTS.md). Since `9cfe4de64` the extra apps and all libraries are plain files in this repository, not submodules.
 
 ## How to use it
 
