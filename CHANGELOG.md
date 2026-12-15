@@ -2,10 +2,19 @@
 
 ## rnwd-dev · development build
 
+### Interface and apps
+
+- The [Ribbon menu](documentation/renewed/Interface.md) brings recent files and Settings pages to the main menu. Renewed art now appears in the updater, completion screen, seven-page tour and bundled pack.
+- BadBT groups recently connected devices by Bluetooth profile. Select a device to switch to its profile. Existing scripts and profile keys retain their paths.
+- Hold Up on the desktop to open Security Key. Experimental USB passkeys, account selection and local PIN prompts sit alongside U2F. Use a test account and keep a separate sign-in method.
+- Infrared records and saves multi-remote sequences on the device. Smart Learn suggests matching buttons from local files.
+- Sub-GHz groups manual modes and explains the frequency analyser shortcut. Press OK to select the frequency and open Read.
+- The updater checker verifies the new app names and imports, first-run image and asset packs. Incremental builds discard obsolete generated packs.
+
 ### Integration and branding
 
 - Momentum Pro now includes Unleashed `ce5e7e0e3` with official `c13277cad` in its history. See the [integration decisions](documentation/renewed/MergeNotes.md).
-- The settings app appears as Renewed. The old Momentum name still resolves for existing shortcuts. API 88.38 is the build target. External apps still depend on compatible imports and data layouts.
+- The settings app appears as Renewed. The old Momentum name still resolves for existing shortcuts. API 88.39 adds `gap_get_peer` for the device list. External apps still depend on compatible imports and data layouts.
 - The merge includes Archive and file browser fixes, on-demand plugin work and flash-resident AES tables. It retains the upstream GPL history and the pinned extra-app revision.
 
 ### Battery and reliability

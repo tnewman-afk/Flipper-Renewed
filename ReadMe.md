@@ -1,6 +1,6 @@
 # Flipper Renewed
 
-Flipper Renewed is a custom Flipper Zero firmware built on the local Momentum Pro fork. It combines the Momentum interface and bundled apps with changes from Unleashed and the official firmware. The visible settings app is **Renewed**. Older menu entries and shortcuts can still refer to Momentum.
+Flipper Renewed is a custom Flipper Zero firmware built on the local Momentum Pro fork. The [Ribbon menu](documentation/renewed/Interface.md) puts recent files under their apps. Renewed combines bundled apps and changes from Momentum, Unleashed and the official firmware. Older shortcuts still resolve.
 
 **Development build for review.** The F7 build and host tests cover the paths described in the [engineering review](documentation/renewed/Review.md). Physical boot, battery endurance, pairing, ESP recovery and feature parity still need [device testing](documentation/renewed/TestPlan.md).
 
@@ -8,6 +8,11 @@ Flipper Renewed is a custom Flipper Zero firmware built on the local Momentum Pr
 
 | Goal | On the Flipper | Details |
 | --- | --- | --- |
+| Open an app or one of its recent files | OK → Left or Right → Down for files | [Ribbon and the new tour](documentation/renewed/Interface.md#ribbon) |
+| Find a device and switch Bluetooth profiles | BadBT → Config → Paired Devices | [How history works](documentation/renewed/Interface.md#badbt-devices) |
+| Try the experimental USB security key | Hold Up on the desktop | [Use a test account and keep a recovery method](documentation/renewed/Interface.md#security-key-over-usb) |
+| Record a remote routine or find matching buttons | Infrared → Sequences or Smart Learn | [Record and play](documentation/renewed/Interface.md#infrared) |
+| Start a read from a frequency | Sub-GHz → Find frequency → OK | [Sub-GHz controls](documentation/renewed/Interface.md#sub-ghz) |
 | See average drain and check five power settings | Settings → Power → Battery Doctor | [How the estimate works](documentation/renewed/Battery.md) |
 | Keep desktop animations playing after the backlight times out | Renewed → Interface → Graphics → Anim in Dark | Defaults to off to reduce idle wakeups |
 | Keep a debugger attached during sleep | Settings → System → SWD in Sleep | Independent of the awake debug menu |

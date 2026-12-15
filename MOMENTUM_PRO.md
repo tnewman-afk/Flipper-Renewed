@@ -1,5 +1,7 @@
 # Momentum Pro
 
+Flipper Renewed calls this app **BadBT**. The historical names in these notes describe the same profiles and file formats. See [BadBT devices](documentation/renewed/Interface.md#badbt-devices) for the current interface.
+
 Private development fork of [Momentum Firmware](https://github.com/Next-Flip/Momentum-Firmware), based on **dev commit `d3f89dfe2ef6b01839201598e9be1590cba80322`**. The extra apps remain pinned to Momentum-Apps commit `55a446b1b01bf2a2f98161d704e62cc47075ad30` and are included in full updater builds.
 
 Momentum Pro adds five persistent BadKB Bluetooth identities and an independent text interpreter for the DuckyScript 3.0 language core. It is not an official Hak5 implementation and does not support every Rubber Ducky device command. Existing scripts use the original interpreter unless they opt in.
@@ -11,9 +13,10 @@ Momentum Pro adds five persistent BadKB Bluetooth identities and an independent 
 
 ## Quick start
 
-1. Install the full Momentum Pro updater package. BadKB depends on the changed Bluetooth service, so installing just the FAP on stock Momentum is insufficient for profile isolation.
-2. Open **Bad KB**, select a script, press **Left / Config**, set **Connection → BLE**, then choose **BLE Profile → 1–5**. Configure that profile's device name, MAC and pairing settings. Return to the script and pair from your computer or phone.
-3. To use structured scripts, save a plaintext `.txt` file in `SD/badusb`, with `REM DUCKY3` near the start. Select the file in BadKB and press **OK** to run. Open an empty text editor first for the included harmless examples.
+1. Install the full Flipper Renewed updater package. BadBT depends on the changed Bluetooth service, so installing just the FAP on stock Momentum is insufficient for profile isolation.
+2. Open **BadBT**, select a script, press **Left / Config**, set **Connection → BLE**, then choose **BLE Profile → 1–5**. Configure that profile's device name, MAC and pairing settings. Return to the script and pair from your computer or phone.
+3. Press **Down** while idle in Bluetooth mode to view devices by profile. **OK** chooses the profile used by a device.
+4. To use structured scripts, save a plaintext `.txt` file in `SD/badusb`, with `REM DUCKY3` near the start. Select the file in BadBT and press **OK** to run. Open an empty text editor first for the included harmless examples.
 
 ```text
 REM DUCKY3
