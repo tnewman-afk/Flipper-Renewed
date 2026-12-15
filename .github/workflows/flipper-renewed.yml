@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Renewed power and idle timer tests
+        run: SANITIZE=1 python3 tests/renewed/test_power.py
       - name: Production interpreter regression tests
         run: SANITIZE=1 python3 tests/momentum_pro/test_ducky3.py
       - name: Legacy mode boundary and indexed file-reader tests

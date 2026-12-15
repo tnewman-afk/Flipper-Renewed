@@ -176,9 +176,8 @@ static void furi_hal_rtc_set_alarm_out(bool enable) {
     FURI_CRITICAL_EXIT();
 }
 
-// Debug unlocks debug-only options and keeps SWD reachable while the core is awake. Keeping the
-// debug domain powered through sleep, so a debugger stays attached, is what drains the battery
-// (about four times the idle current), so it takes its own flag, DebugSwd
+// Debug keeps SWD available while awake. Keeping the debug domain powered through sleep
+// increases idle current, so it has a separate DebugSwd flag.
 static void furi_hal_rtc_apply_debug(void) {
     const bool swd_in_sleep = furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebugSwd);
     if(furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebug) || swd_in_sleep) {
@@ -311,32 +310,34 @@ FuriHalRtcLogBaudRate furi_hal_rtc_get_log_baud_rate(void) {
     return data->log_baud_rate;
 }
 
-void furi_hal_rtc_set_flag(FuriHalRtcFlag flag) {
-    uint32_t data_reg = furi_hal_rtc_get_register(FuriHalRtcRegisterSystem);
-    SystemReg* data = (SystemReg*)&data_reg;
-    data->flags |= flag;
-    furi_hal_rtc_set_register(FuriHalRtcRegisterSystem, data_reg);
+// SystemReg.flags occupies bits 8..15. Keep that byte and the boot mode at
+// bits 16..19 intact. SWD uses bit 4, formerly part of log_reserved.
+static uint32_t furi_hal_rtc_flag_mask(FuriHalRtcFlag flag) {
+    return (((uint32_t)flag & 0xFFU) << 8) | ((flag & FuriHalRtcFlagDebugSwd) ? (1U << 4) : 0);
+}
+
+static void furi_hal_rtc_update_flags(FuriHalRtcFlag flag, bool set) {
+    const uint32_t mask = furi_hal_rtc_flag_mask(flag);
+    FURI_CRITICAL_ENTER();
+    uint32_t reg = furi_hal_rtc_get_register(FuriHalRtcRegisterSystem);
+    furi_hal_rtc_set_register(FuriHalRtcRegisterSystem, set ? reg | mask : reg & ~mask);
+    FURI_CRITICAL_EXIT();
 
     if(flag & (FuriHalRtcFlagDebug | FuriHalRtcFlagDebugSwd)) {
         furi_hal_rtc_apply_debug();
     }
+}
+
+void furi_hal_rtc_set_flag(FuriHalRtcFlag flag) {
+    furi_hal_rtc_update_flags(flag, true);
 }
 
 void furi_hal_rtc_reset_flag(FuriHalRtcFlag flag) {
-    uint32_t data_reg = furi_hal_rtc_get_register(FuriHalRtcRegisterSystem);
-    SystemReg* data = (SystemReg*)&data_reg;
-    data->flags &= ~flag;
-    furi_hal_rtc_set_register(FuriHalRtcRegisterSystem, data_reg);
-
-    if(flag & (FuriHalRtcFlagDebug | FuriHalRtcFlagDebugSwd)) {
-        furi_hal_rtc_apply_debug();
-    }
+    furi_hal_rtc_update_flags(flag, false);
 }
 
 bool furi_hal_rtc_is_flag_set(FuriHalRtcFlag flag) {
-    uint32_t data_reg = furi_hal_rtc_get_register(FuriHalRtcRegisterSystem);
-    SystemReg* data = (SystemReg*)&data_reg;
-    return data->flags & flag;
+    return furi_hal_rtc_get_register(FuriHalRtcRegisterSystem) & furi_hal_rtc_flag_mask(flag);
 }
 
 void furi_hal_rtc_set_boot_mode(FuriHalRtcBootMode mode) {

@@ -43,7 +43,8 @@ struct Power {
     FuriTimer* auto_poweroff_timer;
     bool app_running;
     bool charge_is_supressed;
-    // Battery drain since leaving USB power, for Battery Doctor. 0 tick: on USB power
+    // Tick zero is a valid measurement start, including at wraparound.
+    bool drain_active;
     uint32_t drain_start_tick;
     uint32_t drain_start_mah;
     FuriPubSub* input_events_pubsub;
@@ -77,6 +78,7 @@ typedef struct {
         PowerBootMode boot_mode;
         PowerInfo* power_info;
         bool* bool_param;
+        bool enable;
 
         PowerSettings* settings;
         const PowerSettings* csettings;

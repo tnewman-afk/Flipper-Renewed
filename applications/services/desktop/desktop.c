@@ -171,6 +171,14 @@ static bool desktop_back_event_callback(void* context) {
 static void desktop_tick_event_callback(void* context) {
     furi_assert(context);
     Desktop* app = context;
+    // Reuse the existing desktop tick. The notification timer follows user input even
+    // when the brightness setting is zero. An enforced backlight keeps playback active.
+    if(!app->app_running) {
+        const bool pause = !momentum_settings.animate_in_dark &&
+                           !app->notification->display_led_lock &&
+                           !furi_timer_is_running(app->notification->display_timer);
+        animation_manager_set_idle_paused(app->animation_manager, pause);
+    }
     scene_manager_handle_tick_event(app->scene_manager);
 }
 

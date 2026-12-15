@@ -52,6 +52,9 @@ AnimationManager* animation_manager_alloc(void);
  */
 void animation_manager_free(AnimationManager* animation_manager);
 
+/** Pause passive desktop playback and rotation without unloading the current frame. */
+void animation_manager_set_idle_paused(AnimationManager* manager, bool paused);
+
 /**
  * Get View of Animation Manager
  *

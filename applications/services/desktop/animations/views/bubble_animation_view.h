@@ -25,6 +25,8 @@ BubbleAnimationView* bubble_animation_view_alloc(void);
  */
 void bubble_animation_view_free(BubbleAnimationView* view);
 
+void bubble_animation_view_set_paused(BubbleAnimationView* view, bool paused);
+
 /**
  * Set callback for interact action for animation.
  * Currently this is right button.

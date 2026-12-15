@@ -64,7 +64,7 @@ void power_enable_low_battery_level_notification(Power* power, bool enable) {
 
     PowerMessage msg = {
         .type = PowerMessageTypeShowBatteryLowWarning,
-        .bool_param = &enable,
+        .enable = enable,
     };
 
     furi_check(
@@ -76,7 +76,7 @@ void power_enable_otg(Power* power, bool enable) {
 
     PowerMessage msg = {
         .type = PowerMessageTypeSwitchOTG,
-        .bool_param = &enable,
+        .enable = enable,
         .lock = api_lock_alloc_locked(),
     };
 

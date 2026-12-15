@@ -57,6 +57,7 @@ struct AnimationManager {
     bool blocking_shown_sd_ok  : 1;
     bool levelup_pending       : 1;
     bool levelup_active        : 1;
+    bool idle_paused           : 1;
 };
 
 static StorageAnimation*
@@ -176,7 +177,7 @@ void animation_manager_check_blocking_process(AnimationManager* animation_manage
 void animation_manager_new_idle_process(AnimationManager* animation_manager) {
     furi_assert(animation_manager);
 
-    if(animation_manager->state == AnimationManagerStateIdle) {
+    if(animation_manager->state == AnimationManagerStateIdle && !animation_manager->idle_paused) {
         animation_manager_start_new_idle(animation_manager);
     }
 }
@@ -210,18 +211,44 @@ bool animation_manager_interact_process(AnimationManager* animation_manager) {
     return consumed;
 }
 
+static void animation_manager_start_rotation(AnimationManager* manager, int32_t remaining) {
+    const int32_t duration =
+        momentum_settings.cycle_anims == 0 ?
+            animation_storage_get_bubble_animation(manager->current_animation)->duration :
+            momentum_settings.cycle_anims;
+    if(duration > 0) {
+        furi_timer_start(
+            manager->idle_animation_timer, remaining > 0 ? remaining : duration * 1000);
+    } else {
+        // Cycle Anims OFF must never queue a zero-period FreeRTOS timer.
+        furi_timer_stop(manager->idle_animation_timer);
+    }
+}
+
+static void animation_manager_stop_rotation(AnimationManager* manager) {
+    const int32_t remaining =
+        furi_timer_get_expire_time(manager->idle_animation_timer) - furi_get_tick();
+    manager->freezed_animation_time_left = remaining > 0 ? remaining : 0;
+    furi_timer_stop(manager->idle_animation_timer);
+}
+
+void animation_manager_set_idle_paused(AnimationManager* manager, bool paused) {
+    if(manager->state != AnimationManagerStateIdle || manager->idle_paused == paused) return;
+    manager->idle_paused = paused;
+    if(paused) {
+        animation_manager_stop_rotation(manager);
+    } else {
+        animation_manager_start_rotation(manager, manager->freezed_animation_time_left);
+    }
+    bubble_animation_view_set_paused(manager->animation_view, paused);
+}
+
 static void animation_manager_start_new_idle(AnimationManager* animation_manager) {
     furi_assert(animation_manager);
-
     StorageAnimation* new_animation = animation_manager_select_idle_animation(animation_manager);
     animation_manager_replace_current_animation(animation_manager, new_animation);
-    const BubbleAnimation* bubble_animation =
-        animation_storage_get_bubble_animation(animation_manager->current_animation);
     animation_manager->state = AnimationManagerStateIdle;
-    int32_t duration = (momentum_settings.cycle_anims == 0) ? (bubble_animation->duration) :
-                                                              (momentum_settings.cycle_anims);
-    furi_timer_start(
-        animation_manager->idle_animation_timer, (duration > 0) ? (duration * 1000) : 0);
+    animation_manager_start_rotation(animation_manager, 0);
 }
 
 static bool animation_manager_check_blocking(AnimationManager* animation_manager) {
@@ -288,6 +315,7 @@ static void animation_manager_replace_current_animation(
     StorageAnimation* previous_animation = animation_manager->current_animation;
 
     const BubbleAnimation* animation = animation_storage_get_bubble_animation(storage_animation);
+    animation_manager->idle_paused = false;
     bubble_animation_view_set_animation(animation_manager->animation_view, animation);
     const char* new_name = animation_storage_get_meta(storage_animation)->name;
     FURI_LOG_I(TAG, "Select \'%s\' animation", new_name);
@@ -450,13 +478,13 @@ static StorageAnimation*
         }
     }
 
-    uint32_t lucky_number = furi_hal_random_get() % whole_weight;
+    uint32_t lucky_number = whole_weight ? furi_hal_random_get() % whole_weight : 0;
     uint32_t weight = 0;
 
     StorageAnimation* selected = NULL;
     for
         M_EACH(item, animation_list, StorageAnimationList_t) {
-            if(lucky_number < weight) {
+            if(!whole_weight || lucky_number < weight) {
                 break;
             }
             weight += animation_storage_get_meta(*item)->weight;
@@ -505,12 +533,7 @@ void animation_manager_unload_and_stall_animation(AnimationManager* animation_ma
     } else if(animation_manager->state == AnimationManagerStateIdle) { //-V547
         animation_manager->state = AnimationManagerStateFreezedIdle;
 
-        animation_manager->freezed_animation_time_left =
-            furi_timer_get_expire_time(animation_manager->idle_animation_timer) - furi_get_tick();
-        if(animation_manager->freezed_animation_time_left < 0) {
-            animation_manager->freezed_animation_time_left = 0;
-        }
-        furi_timer_stop(animation_manager->idle_animation_timer);
+        if(!animation_manager->idle_paused) animation_manager_stop_rotation(animation_manager);
     } else {
         furi_crash();
     }
@@ -565,20 +588,10 @@ void animation_manager_load_and_continue_animation(AnimationManager* animation_m
                         animation_manager, restore_animation);
                     animation_manager->state = AnimationManagerStateIdle;
 
-                    if(animation_manager->freezed_animation_time_left) {
-                        furi_timer_start(
-                            animation_manager->idle_animation_timer,
-                            animation_manager->freezed_animation_time_left);
-                    } else {
-                        const BubbleAnimation* animation = animation_storage_get_bubble_animation(
-                            animation_manager->current_animation);
-                        int32_t duration = (momentum_settings.cycle_anims == 0) ?
-                                               (animation->duration) :
-                                               (momentum_settings.cycle_anims);
-                        furi_timer_start(
-                            animation_manager->idle_animation_timer,
-                            (duration > 0) ? (duration * 1000) : 0);
-                    }
+                    animation_manager_start_rotation(
+                        animation_manager, animation_manager->freezed_animation_time_left);
+                } else {
+                    animation_storage_free_storage_animation(&restore_animation);
                 }
             } else {
                 FURI_LOG_E(

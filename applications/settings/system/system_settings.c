@@ -260,10 +260,10 @@ static bool system_settings_custom_event_callback(void* context, uint32_t event)
         dialog_message_set_header(msg, "Enable Debug?", 64, 4, AlignCenter, AlignTop);
         dialog_message_set_text(
             msg,
-            "Unlocks debug-only options\n"
-            "and SWD while awake. No\n"
-            "battery cost unless SWD\n"
-            "in Sleep is also on.",
+            "Unlocks debug menus\n"
+            "and SWD while awake.\n"
+            "For sleep debugging,\n"
+            "use SWD in Sleep.",
             64,
             36,
             AlignCenter,
@@ -279,10 +279,10 @@ static bool system_settings_custom_event_callback(void* context, uint32_t event)
         dialog_message_set_header(msg, "Keep SWD in Sleep?", 64, 4, AlignCenter, AlignTop);
         dialog_message_set_text(
             msg,
-            "Keeps a debugger attached\n"
-            "while asleep. Uses 400%\n"
-            "more battery. Only for\n"
-            "hardware debugging.",
+            "Keeps SWD active in\n"
+            "sleep and increases\n"
+            "battery drain. Use only\n"
+            "with a debugger.",
             64,
             36,
             AlignCenter,

@@ -280,32 +280,28 @@ static bool power_update_info(Power* power) {
 }
 
 static void power_check_charging_state(Power* power) {
-    NotificationApp* notification = furi_record_open(RECORD_NOTIFICATION);
-
-    if(furi_hal_power_is_charging()) {
-        if((power->info.charge == 100) || (furi_hal_power_is_charging_done())) {
-            if(power->state != PowerStateCharged) {
-                notification_internal_message(notification, &sequence_charged);
-                power->state = PowerStateCharged;
-                power->event.type = PowerEventTypeFullyCharged;
-                furi_pubsub_publish(power->event_pubsub, &power->event);
-            }
-
-        } else if(power->state != PowerStateCharging) {
-            notification_internal_message(notification, &sequence_charging);
-            power->state = PowerStateCharging;
-            power->event.type = PowerEventTypeStartCharging;
-            furi_pubsub_publish(power->event_pubsub, &power->event);
-        }
-
-    } else if(power->state != PowerStateNotCharging) {
-        notification_internal_message(notification, &sequence_not_charging);
-        power->state = PowerStateNotCharging;
-        power->event.type = PowerEventTypeStopCharging;
-        furi_pubsub_publish(power->event_pubsub, &power->event);
+    PowerState state = PowerStateNotCharging;
+    if(power->info.is_charging) {
+        state = (power->info.charge == 100 || furi_hal_power_is_charging_done()) ?
+                    PowerStateCharged :
+                    PowerStateCharging;
     }
+    if(state == power->state) return;
 
+    NotificationApp* notification = furi_record_open(RECORD_NOTIFICATION);
+    power->state = state;
+    if(state == PowerStateCharged) {
+        notification_internal_message(notification, &sequence_charged);
+        power->event.type = PowerEventTypeFullyCharged;
+    } else if(state == PowerStateCharging) {
+        notification_internal_message(notification, &sequence_charging);
+        power->event.type = PowerEventTypeStartCharging;
+    } else {
+        notification_internal_message(notification, &sequence_not_charging);
+        power->event.type = PowerEventTypeStopCharging;
+    }
     furi_record_close(RECORD_NOTIFICATION);
+    furi_pubsub_publish(power->event_pubsub, &power->event);
 }
 
 static void power_check_low_battery(Power* power) {
@@ -507,18 +503,19 @@ static void power_message_callback(FuriEventLoopObject* object, void* context) {
         *msg.bool_param = power->info.health > POWER_HEALTH_LOW_THRESHOLD;
         break;
     case PowerMessageTypeShowBatteryLowWarning:
-        power->show_battery_low_warning = *msg.bool_param;
+        power->show_battery_low_warning = msg.enable;
         break;
     case PowerMessageTypeSwitchOTG:
-        power->is_otg_requested = *msg.bool_param;
+        power->is_otg_requested = msg.enable;
         if(power->is_otg_requested) {
             // Only try to enable if VBUS voltage is low, otherwise charger will refuse
             if(power->info.voltage_vbus < 4.5f) {
                 size_t retries = 5;
-                while(retries-- > 0) {
+                while(retries > 0) {
                     if(furi_hal_power_enable_otg()) {
                         break;
                     }
+                    retries--;
                 }
                 if(!retries) {
                     FURI_LOG_W(TAG, "Failed to enable OTG, will try later");
@@ -539,16 +536,19 @@ static void power_message_callback(FuriEventLoopObject* object, void* context) {
         break;
     case PowerMessageTypeSetSettings:
         furi_assert(msg.lock);
-        power->settings = *msg.csettings;
-        power_settings_apply(power);
-        power_settings_save(&power->settings);
+        if(power->settings.auto_poweroff_delay_ms != msg.csettings->auto_poweroff_delay_ms ||
+           power->settings.charge_supress_percent != msg.csettings->charge_supress_percent) {
+            power->settings = *msg.csettings;
+            power_settings_apply(power);
+            power_settings_save(&power->settings);
+        }
         break;
     case PowerMessageTypeReloadSettings:
         power_settings_load(&power->settings);
         power_settings_apply(power);
         break;
     case PowerMessageTypeGetDrainStats:
-        if(power->drain_start_tick) {
+        if(power->drain_active) {
             const uint32_t seconds =
                 (furi_get_tick() - power->drain_start_tick) / furi_kernel_get_tick_frequency();
             msg.drain_stats->seconds = MAX(seconds, 1U);
@@ -593,17 +593,20 @@ static void power_charge_supress(Power* power) {
 #define POWER_DRAIN_MAX_DAYS (45U)
 
 static void power_update_drain(Power* power) {
-    const bool on_usb = (power->info.voltage_vbus > POWER_VBUS_LOW_THRESHOLD) ||
-                        power->info.is_charging;
+    // When we supply 5 V to a module it is a load on the battery, not a USB input.
+    const bool on_usb =
+        power->info.is_charging ||
+        (!power->info.is_otg_enabled && power->info.voltage_vbus >= POWER_VBUS_LOW_THRESHOLD);
     if(on_usb || !power->info.gauge_is_ok) {
-        power->drain_start_tick = 0;
+        power->drain_active = false;
         return;
     }
     const uint32_t now = furi_get_tick();
     const uint64_t max_ticks =
         (uint64_t)POWER_DRAIN_MAX_DAYS * 24 * 60 * 60 * furi_kernel_get_tick_frequency();
-    if(!power->drain_start_tick || (uint64_t)(now - power->drain_start_tick) > max_ticks) {
-        power->drain_start_tick = now ? now : 1; // 0 means not measuring
+    if(!power->drain_active || (uint64_t)(now - power->drain_start_tick) >= max_ticks) {
+        power->drain_active = true;
+        power->drain_start_tick = now;
         power->drain_start_mah = power->info.capacity_remaining;
     }
 }
@@ -665,6 +668,7 @@ static void power_init_settings(Power* power) {
     furi_pubsub_subscribe(storage_get_pubsub(storage), power_storage_callback, power);
 
     if(storage_sd_status(storage) != FSE_OK) {
+        furi_record_close(RECORD_STORAGE);
         FURI_LOG_D(TAG, "SD Card not ready, skipping settings");
         return;
     }
@@ -689,6 +693,7 @@ static Power* power_alloc(void) {
     //---define subscription to loader events message (info about started apps) and define callback for this
     Loader* loader = furi_record_open(RECORD_LOADER);
     furi_pubsub_subscribe(loader_get_pubsub(loader), power_loader_callback, power);
+    furi_record_close(RECORD_LOADER);
     power->input_events_pubsub = furi_record_open(RECORD_INPUT_EVENTS);
     power->ascii_events_pubsub = furi_record_open(RECORD_ASCII_EVENTS);
     //define autopoweroff timer and they callback
@@ -713,7 +718,8 @@ static Power* power_alloc(void) {
         FuriEventLoopEventIn,
         power_message_callback,
         power);
-    furi_event_loop_tick_set(power->event_loop, 1000, power_tick_callback, power);
+    furi_event_loop_tick_set(
+        power->event_loop, furi_ms_to_ticks(POWER_POLL_PERIOD_MS), power_tick_callback, power);
 
     return power;
 }
@@ -734,6 +740,7 @@ int32_t power_srv(void* p) {
     power_init_settings(power);
 
     power_update_info(power);
+    power_update_drain(power);
 
     furi_record_create(RECORD_POWER, power);
 

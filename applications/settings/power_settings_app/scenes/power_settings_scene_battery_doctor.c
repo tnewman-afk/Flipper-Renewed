@@ -104,7 +104,9 @@ static void battery_doctor_refresh(PowerSettingsApp* app) {
     power_get_info(app->power, &app->info);
 
     float avg_ma = 0.0f;
-    if(!drain.seconds) {
+    if(!app->info.gauge_is_ok) {
+        snprintf(text, sizeof(text), "No gauge");
+    } else if(!drain.seconds) {
         snprintf(text, sizeof(text), "On USB");
     } else if(drain.seconds < BATTERY_DOCTOR_MIN_SECONDS || drain.used_mah < BATTERY_DOCTOR_MIN_MAH) {
         snprintf(text, sizeof(text), "Measuring");
@@ -116,7 +118,9 @@ static void battery_doctor_refresh(PowerSettingsApp* app) {
 
     if(avg_ma > 0.0f) {
         const uint32_t hours = (uint32_t)((float)app->info.capacity_remaining / avg_ma);
-        if(hours >= 48) {
+        if(hours == 0) {
+            snprintf(text, sizeof(text), "<1 hour");
+        } else if(hours >= 48) {
             snprintf(text, sizeof(text), "%lu days", hours / 24);
         } else {
             snprintf(text, sizeof(text), "%lu hours", hours);
@@ -153,6 +157,7 @@ void power_settings_scene_battery_doctor_on_enter(void* context) {
     }
     variable_item_list_set_enter_callback(
         app->variable_item_list, battery_doctor_enter_callback, app);
+    variable_item_list_set_selected_item(app->variable_item_list, 0);
     battery_doctor_refresh(app);
 
     view_dispatcher_switch_to_view(app->view_dispatcher, PowerSettingsAppViewVariableItemList);

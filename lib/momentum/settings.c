@@ -121,6 +121,7 @@ static const struct {
     {setting_enum(spoof_color, FuriHalVersionColorCount)},
     {setting_uint(rpc_color_fg, 0x000000, 0xFFFFFF)},
     {setting_uint(rpc_color_bg, 0x000000, 0xFFFFFF)},
+    {setting_bool(animate_in_dark)},
 };
 
 void momentum_settings_load(void) {
@@ -142,13 +143,17 @@ void momentum_settings_load(void) {
                 break;
             case momentum_settings_type_int:
                 ok = flipper_format_read_int32(file, entry.key, &val_int, 1);
-                val_int = CLAMP(val_int, entry.i_max, entry.i_min);
-                if(ok) memcpy(entry.val, &val_int, entry.i_sz);
+                if(ok) {
+                    val_int = CLAMP(val_int, entry.i_max, entry.i_min);
+                    memcpy(entry.val, &val_int, entry.i_sz);
+                }
                 break;
             case momentum_settings_type_uint:
                 ok = flipper_format_read_uint32(file, entry.key, &val_uint, 1);
-                val_uint = CLAMP(val_uint, entry.u_max, entry.u_min);
-                if(ok) memcpy(entry.val, &val_uint, entry.u_sz);
+                if(ok) {
+                    val_uint = CLAMP(val_uint, entry.u_max, entry.u_min);
+                    memcpy(entry.val, &val_uint, entry.u_sz);
+                }
                 break;
             case momentum_settings_type_bool:
                 ok = flipper_format_read_bool(file, entry.key, &val_bool, 1);

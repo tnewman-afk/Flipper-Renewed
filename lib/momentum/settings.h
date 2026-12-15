@@ -104,6 +104,7 @@ typedef struct {
     FuriHalVersionColor spoof_color;
     ScreenFrameColor rpc_color_fg;
     ScreenFrameColor rpc_color_bg;
+    bool animate_in_dark; // appended to keep all existing field offsets
 } MomentumSettings;
 
 void momentum_settings_save(void);

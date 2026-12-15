@@ -112,7 +112,8 @@ bool power_is_otg_enabled(Power* power);
 
 /** Battery drain measured since the Flipper last left USB power */
 typedef struct {
-    uint32_t seconds; /**< Time on battery so far, at least 1 while measuring, 0 on USB power */
+    uint32_t
+        seconds; /**< Time on battery so far, at least 1 while measuring, 0 on USB or if the gauge is unavailable */
     uint32_t used_mah; /**< Capacity the fuel gauge counted down in that time */
 } PowerDrainStats;
 

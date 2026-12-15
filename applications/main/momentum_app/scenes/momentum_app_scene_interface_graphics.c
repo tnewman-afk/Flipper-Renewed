@@ -5,6 +5,7 @@ enum VarItemListIndex {
     VarItemListIndexAnimSpeed,
     VarItemListIndexCycleAnims,
     VarItemListIndexUnlockAnims,
+    VarItemListIndexAnimateInDark,
 };
 
 void momentum_app_scene_interface_graphics_var_item_list_callback(void* context, uint32_t index) {
@@ -104,6 +105,14 @@ static void momentum_app_scene_interface_graphics_cycle_anims_changed(VariableIt
     app->save_settings = true;
 }
 
+static void momentum_app_scene_interface_graphics_dark_changed(VariableItem* item) {
+    MomentumApp* app = variable_item_get_context(item);
+    const bool value = variable_item_get_current_value_index(item);
+    variable_item_set_current_value_text(item, value ? "ON" : "OFF");
+    momentum_settings.animate_in_dark = value;
+    app->save_settings = true;
+}
+
 static void momentum_app_scene_interface_graphics_unlock_anims_changed(VariableItem* item) {
     MomentumApp* app = variable_item_get_context(item);
     bool value = variable_item_get_current_value_index(item);
@@ -161,6 +170,11 @@ void momentum_app_scene_interface_graphics_on_enter(void* context) {
         app);
     variable_item_set_current_value_index(item, momentum_settings.unlock_anims);
     variable_item_set_current_value_text(item, momentum_settings.unlock_anims ? "ON" : "OFF");
+
+    item = variable_item_list_add(
+        var_item_list, "Anim in Dark", 2, momentum_app_scene_interface_graphics_dark_changed, app);
+    variable_item_set_current_value_index(item, momentum_settings.animate_in_dark);
+    variable_item_set_current_value_text(item, momentum_settings.animate_in_dark ? "ON" : "OFF");
 
     variable_item_list_set_enter_callback(
         var_item_list, momentum_app_scene_interface_graphics_var_item_list_callback, app);
