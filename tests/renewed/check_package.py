@@ -57,6 +57,15 @@ def verify_firmware(config, parts):
     print(f"F7 firmware {length:,} bytes, {radio-base-length:,} bytes before radio. All CRCs pass.")
 
 
+RENEWED_APPS = {
+    "apps/Sub-GHz/subghz.fap": "Sub-GHz",
+    "apps/Infrared/infrared.fap": "Infrared",
+    "apps/USB/u2f.fap": "Security Key",
+    "apps/Tools/bad_kb.fap": "BadBT",
+    "apps/assets/momentum_app.fap": "Renewed",
+}
+
+
 def verify_app(name, data):
     require(data[:6] == b"\x7fELF\x01\x01", f"Bad ELF header in {name}")
     table, = unpack_from("<I", data, 32)
@@ -67,7 +76,7 @@ def verify_app(name, data):
 
     _, _, _, _, start, length, *_ = section(names_index)
     names = data[start:start+length]
-    if name == "apps/Sub-GHz/subghz.fap":
+    if name in RENEWED_APPS:
         # A matching API version does not guarantee that every import is exported.
         root = Path(__file__).resolve().parents[2]
         table_path = root / "build/f7-firmware-C/assets/compiled/firmware_api_table.h"
@@ -80,14 +89,18 @@ def verify_app(name, data):
             index, _, _, _, _, target = unpack_from("<IIIBBH", data, offset)
             if not target and index:
                 imports.add(pool[index:].split(b"\0", 1)[0].decode())
-        require(imports and imports <= exports, f"Missing Sub-GHz imports {sorted(imports - exports)}")
-        print(f"All {len(imports)} Sub-GHz imports resolved.")
+        require(imports and imports <= exports, f"Missing {name} imports {sorted(imports - exports)}")
+        print(f"All {len(imports)} {RENEWED_APPS[name]} imports resolved.")
     for i in range(count):
         key, _, _, _, start, length, *_ = section(i)
         if names.startswith(b".fapmeta\0", key):
             magic, version, minor, major, hw, stack = unpack_from("<IIHHHH", data, start)
             require((magic, version, hw) == (0x52474448, 1, 7), f"Bad FAP metadata in {name}")
             require(stack % 4 == 0 and (stack or name.endswith(".fal")), f"Bad stack in {name}")
+            if name in RENEWED_APPS:
+                # V1 contains a 32-bit app version between the stack size and name.
+                label = data[start+20:start+52].split(b"\0", 1)[0].decode()
+                require(label == RENEWED_APPS[name], f"Unexpected app name {label} in {name}")
             return major, minor
     raise ValueError(f"No app metadata in {name}")
 
@@ -116,6 +129,12 @@ def verify_resources(files, firstboot):
     print(f"{len(inventory)} resource digests pass. {count} apps and {len(apps)-count} plugins, API {major}.{minor}.")
     required = {"apps/GPIO/ESP/esp_backup.fap", "apps/GPIO/ESP/esp_flasher.fap",
                 "dolphin/Levelup_128x64/meta.txt"}
+    required.update(RENEWED_APPS)
+    required.update({"u2f/assets/cert.der", "u2f/assets/cert_key.u2f", "infrared/assets/tv.ir",
+                     "apps_data/subghz/plugins/subghz_frequency_analyzer.fal"})
+    require(firstboot and firstboot[:8] == b"hdgr\x01\x80\x40\x07", "Expected seven 128x64 intro frames")
+    require(any(p.startswith("asset_packs/Renewed/Anims/Renewed_") for p in files), "No Renewed pack")
+    require(not any(p.startswith("asset_packs/Momentum/") for p in files), "Stale Momentum pack")
     required.update(f"dolphin/Levelup_128x64/frame_{i}.bm" for i in range(11))
     require(required <= files.keys(), f"Missing required resources {required - files.keys()}")
     return apps

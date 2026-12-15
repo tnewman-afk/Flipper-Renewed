@@ -5,6 +5,7 @@ from SCons.Action import Action
 from SCons.Builder import Builder
 from SCons.Errors import StopError
 from SCons.Node.FS import File
+from SCons.Script import Delete
 
 
 def _icons_emitter(target, source, env):
@@ -271,18 +272,23 @@ def generate(env):
                 emitter=_dolphin_emitter,
             ),
             "AssetPacksBuilder": Builder(
-                action=Action(
-                    [
+                # The packer only refreshes names still present in the source tree.
+                # Recreate the generated directory so removed packs cannot reach the SD image.
+                action=[
+                    Delete("${_PACKS_OUT_DIR}"),
+                    Action(
                         [
-                            "${PYTHON3}",
-                            "${ASSETS_COMPILER}",
-                            "packs",
-                            "${_PACKS_SRC_DIR}",
-                            "${_PACKS_OUT_DIR}",
+                            [
+                                "${PYTHON3}",
+                                "${ASSETS_COMPILER}",
+                                "packs",
+                                "${_PACKS_SRC_DIR}",
+                                "${_PACKS_OUT_DIR}",
+                            ],
                         ],
-                    ],
-                    "${PACKSCOMSTR}",
-                ),
+                        "${PACKSCOMSTR}",
+                    ),
+                ],
                 emitter=_packs_emitter,
             ),
             "ProtoVerBuilder": Builder(

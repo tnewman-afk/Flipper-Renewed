@@ -228,6 +228,15 @@ def main():
         if args.raw:
             for state, f in frames:
                 write_png(out / f"{scene}_{state:02d}_1x.png", f, 128, 64, 1, "mono")
+    # Contact sheets for the design notes. Keep the ordering tied to named scene states.
+    concepts = sorted(n for n in by_scene if re.match(r"c\d\d_", n))
+    if len(concepts) == 10:
+        sheet(out / "concepts.png", [by_scene[n][0][1] for n in concepts], 2, args.palette, 5)
+    sampler = [("brand_updater", 1), ("firstboot", 0), ("firstboot", 1),
+               ("ribbon_menu", 1), ("ribbon_menu", 6), ("badbt_devices", 1),
+               ("security_key", 2), ("security_key", 3), ("security_key", 7)]
+    if all(n in by_scene for n, _ in sampler):
+        sheet(out / "interface.png", [dict(by_scene[n])[i] for n, i in sampler], 3, args.palette, 3)
     for spec in args.export:
         scene, state, path = spec.split(":", 2)
         frames = dict(by_scene.get(scene, []))

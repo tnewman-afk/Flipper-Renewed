@@ -26,7 +26,7 @@ static BadBtDevicesView* fixture(BadBtDevices* devices, uint32_t now) {
     bad_bt_devices_seen(devices, 2, mac, now - 40 * DAY);
     bad_bt_devices_seen(devices, 2, tv, now - 70);
     strcpy(devices->devices[0].name, "Work laptop");
-    strcpy(devices->devices[1].name, "Thomas iPhone 15 Pro Max");
+    strcpy(devices->devices[1].name, "Personal phone");
     strcpy(devices->devices[2].name, "Mac mini");
     if(!view) view = bad_bt_devices_view_alloc();
     return view;
@@ -35,7 +35,8 @@ static BadBtDevicesView* fixture(BadBtDevices* devices, uint32_t now) {
 static char last[48];
 static void on_action(BadBtDevicesAction action, uint8_t profile, int device, void* context) {
     (void)context;
-    snprintf(last, sizeof(last), "%s P%u device %d", action ? "options" : "choose", profile + 1, device);
+    snprintf(
+        last, sizeof(last), "%s P%u device %d", action ? "options" : "choose", profile + 1, device);
 }
 
 HOST_SCENE(badbt_devices, 6) {
