@@ -17,8 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check out pinned codec and crypto libraries
-        run: git submodule update --init lib/heatshrink lib/mbedtls
       - name: Renewed power and idle timer tests
         run: SANITIZE=1 python3 tests/renewed/test_power.py
       - name: ESP backup failure and restore preflight tests
