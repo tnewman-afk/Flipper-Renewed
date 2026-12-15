@@ -18,6 +18,9 @@
 #define MBEDTLS_DEPRECATED_WARNING
 
 #define MBEDTLS_AES_FEWER_TABLES
+// Keep the AES tables in flash as constants. Generated at runtime they take 2.6 KB of RAM for good,
+// from the first NFC AES operation (MIFARE Plus, Ultralight AES) until reboot
+#define MBEDTLS_AES_ROM_TABLES
 // #define MBEDTLS_CHECK_RETURN_WARNING
 
 #define MBEDTLS_CIPHER_MODE_CBC
