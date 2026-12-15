@@ -20,6 +20,7 @@ typedef enum {
     DesktopLockedEventUnlocked,
     DesktopLockedEventUpdate,
     DesktopLockedEventShowPinInput,
+    DesktopLockedEventHoldUp,
     DesktopLockedEventCoversClosed,
 
     DesktopPinInputEventResetWrongPinLabel,

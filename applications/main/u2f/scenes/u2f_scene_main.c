@@ -7,36 +7,47 @@
 #define U2F_REQUEST_TIMEOUT 500
 #define U2F_SUCCESS_TIMEOUT 3000
 
-static void u2f_scene_main_ok_callback(InputType type, void* context) {
-    UNUSED(type);
+static void u2f_scene_main_key_callback(InputKey key, void* context) {
     furi_assert(context);
     U2fApp* app = context;
-    view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventConfirm);
+    view_dispatcher_send_custom_event(
+        app->view_dispatcher, key == InputKeyOk ? U2fCustomEventConfirm : U2fCustomEventPasskeys);
 }
 
-static void u2f_scene_main_event_callback(U2fNotifyEvent evt, void* context) {
-    furi_assert(context);
-    U2fApp* app = context;
-    if(evt == U2fNotifyRegister)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventRegister);
-    else if(evt == U2fNotifyAuth)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventAuth);
-    else if(evt == U2fNotifyAuthSuccess)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventAuthSuccess);
-    else if(evt == U2fNotifyWink)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventWink);
-    else if(evt == U2fNotifyConnect)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventConnect);
-    else if(evt == U2fNotifyDisconnect)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventDisconnect);
-    else if(evt == U2fNotifyError)
-        view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventDataError);
+static void u2f_scene_main_idle(U2fApp* app) {
+    if(furi_mutex_acquire(app->passkeys_mutex, 0) == FuriStatusOk) {
+        app->passkey_count = app->passkeys.count;
+        furi_mutex_release(app->passkeys_mutex);
+    }
+    u2f_view_set_info(app->u2f_view, app->passkey_count, !app->store_ready);
+    u2f_view_set_state(app->u2f_view, app->connected ? U2fMsgIdle : U2fMsgNotConnected);
 }
 
-static void u2f_scene_main_timer_callback(void* context) {
-    furi_assert(context);
-    U2fApp* app = context;
-    view_dispatcher_send_custom_event(app->view_dispatcher, U2fCustomEventTimeout);
+// A site is asking: wake the screen and say who and what
+static void u2f_scene_main_show_request(U2fApp* app) {
+    const U2fRequest* request = &app->request;
+    app->event_cur = U2fCustomEventNone;
+    notification_message(app->notifications, &sequence_display_backlight_on);
+    notification_message(app->notifications, &sequence_single_vibro);
+    notification_message(app->notifications, &sequence_blink_magenta_10);
+    furi_timer_stop(app->timer);
+
+    u2f_view_set_request(app->u2f_view, request->site, request->account);
+    switch(request->kind) {
+    case CtapAskRegister:
+        u2f_view_set_state(app->u2f_view, request->passkey ? U2fMsgAskPasskey : U2fMsgAskRegister);
+        break;
+    case CtapAskTouch:
+        u2f_view_set_state(app->u2f_view, U2fMsgAskTouch);
+        break;
+    case CtapAskReset:
+        u2f_view_set_state(app->u2f_view, U2fMsgAskReset);
+        break;
+    default:
+        u2f_view_set_state(
+            app->u2f_view, request->account_count > 1 ? U2fMsgAskChoose : U2fMsgAskSignIn);
+        break;
+    }
 }
 
 bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
@@ -45,7 +56,32 @@ bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
-        if(event.event == U2fCustomEventConnect) {
+        if(event.event == U2fCustomEventCtapAsk) {
+            u2f_scene_main_show_request(app);
+        } else if(event.event == U2fCustomEventCtapDone) {
+            notification_message(app->notifications, &sequence_reset_rgb);
+            u2f_scene_main_idle(app);
+        } else if(event.event == U2fCustomEventCtapFailed) {
+            notification_message(app->notifications, &sequence_set_red_255);
+            u2f_view_set_state(app->u2f_view, U2fMsgSaveError);
+            furi_timer_start(app->timer, U2F_SUCCESS_TIMEOUT);
+        } else if(event.event == U2fCustomEventConfirm) {
+            if(app->request.id) {
+                if(app->request.account_count > 1) {
+                    scene_manager_next_scene(app->scene_manager, U2fSceneAccounts);
+                } else if(app->request.need_uv) {
+                    scene_manager_next_scene(app->scene_manager, U2fScenePin);
+                } else {
+                    u2f_app_answer(app, CtapAnswerYes, false);
+                }
+            } else if(app->event_cur != U2fCustomEventNone) {
+                u2f_confirm_user_present(app->u2f_instance);
+            }
+        } else if(event.event == U2fCustomEventPasskeys) {
+            if(app->store_ready && app->event_cur == U2fCustomEventNone && !app->request.id) {
+                scene_manager_next_scene(app->scene_manager, U2fScenePasskeys);
+            }
+        } else if(event.event == U2fCustomEventConnect) {
             furi_timer_stop(app->timer);
             u2f_view_set_state(app->u2f_view, U2fMsgIdle);
         } else if(event.event == U2fCustomEventDisconnect) {
@@ -53,6 +89,7 @@ bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
             app->event_cur = U2fCustomEventNone;
             u2f_view_set_state(app->u2f_view, U2fMsgNotConnected);
         } else if((event.event == U2fCustomEventRegister) || (event.event == U2fCustomEventAuth)) {
+            // U2F: the browser repeats the request until someone presses OK
             furi_timer_start(app->timer, U2F_REQUEST_TIMEOUT);
             if(app->event_cur == U2fCustomEventNone) {
                 app->event_cur = event.event;
@@ -66,7 +103,8 @@ bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
             notification_message(app->notifications, &sequence_blink_magenta_10);
         } else if(event.event == U2fCustomEventWink) {
             notification_message(app->notifications, &sequence_blink_magenta_10);
-        } else if(event.event == U2fCustomEventAuthSuccess) {
+        } else if(
+            event.event == U2fCustomEventAuthSuccess || event.event == U2fCustomEventCtapSuccess) {
             notification_message_block(app->notifications, &sequence_set_green_255);
             dolphin_deed(DolphinDeedU2fAuthorized);
             furi_timer_start(app->timer, U2F_SUCCESS_TIMEOUT);
@@ -75,17 +113,19 @@ bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
         } else if(event.event == U2fCustomEventTimeout) {
             notification_message_block(app->notifications, &sequence_reset_rgb);
             app->event_cur = U2fCustomEventNone;
-            u2f_view_set_state(app->u2f_view, U2fMsgIdle);
-        } else if(event.event == U2fCustomEventConfirm) {
-            if(app->event_cur != U2fCustomEventNone) {
-                u2f_confirm_user_present(app->u2f_instance);
-            }
+            if(!app->request.id) u2f_scene_main_idle(app);
         } else if(event.event == U2fCustomEventDataError) {
             notification_message(app->notifications, &sequence_set_red_255);
             furi_timer_stop(app->timer);
             u2f_view_set_state(app->u2f_view, U2fMsgError);
         }
         consumed = true;
+    } else if(event.type == SceneManagerEventTypeBack) {
+        // Back refuses a request on screen; otherwise it leaves the app
+        if(app->request.id) {
+            u2f_app_answer(app, CtapAnswerNo, false);
+            consumed = true;
+        }
     }
 
     return consumed;
@@ -94,16 +134,10 @@ bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
 void u2f_scene_main_on_enter(void* context) {
     U2fApp* app = context;
 
-    app->timer = furi_timer_alloc(u2f_scene_main_timer_callback, FuriTimerTypeOnce, app);
-
-    app->u2f_instance = u2f_alloc();
-    app->u2f_ready = u2f_init(app->u2f_instance);
-    if(app->u2f_ready == true) {
-        u2f_set_event_callback(app->u2f_instance, u2f_scene_main_event_callback, app);
-        app->u2f_hid = u2f_hid_start(app->u2f_instance);
-        u2f_view_set_ok_callback(app->u2f_view, u2f_scene_main_ok_callback, app);
+    if(app->u2f_ready) {
+        u2f_view_set_ok_callback(app->u2f_view, u2f_scene_main_key_callback, app);
+        u2f_scene_main_idle(app);
     } else {
-        u2f_free(app->u2f_instance);
         u2f_view_set_state(app->u2f_view, U2fMsgError);
     }
 
@@ -112,11 +146,5 @@ void u2f_scene_main_on_enter(void* context) {
 
 void u2f_scene_main_on_exit(void* context) {
     U2fApp* app = context;
-    notification_message_block(app->notifications, &sequence_reset_rgb);
-    furi_timer_stop(app->timer);
-    furi_timer_free(app->timer);
-    if(app->u2f_ready == true) {
-        u2f_hid_stop(app->u2f_hid);
-        u2f_free(app->u2f_instance);
-    }
+    UNUSED(app);
 }

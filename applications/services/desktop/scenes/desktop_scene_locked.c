@@ -106,7 +106,9 @@ bool desktop_scene_locked_on_event(void* context, SceneManagerEvent event) {
             desktop_view_locked_update(desktop->locked_view);
             consumed = true;
             break;
+        case DesktopLockedEventHoldUp:
         case DesktopLockedEventShowPinInput:
+            desktop->hold_up_after_pin = event.event == DesktopLockedEventHoldUp;
             scene_manager_next_scene(desktop->scene_manager, DesktopScenePinInput);
             consumed = true;
             break;

@@ -36,6 +36,11 @@ void u2f_wink(U2fData* instance);
 
 void u2f_set_state(U2fData* instance, uint8_t state);
 
+/** The device key CTAP2 derives its credentials from, shared with U2F */
+const uint8_t* u2f_get_device_key(U2fData* instance);
+
+/** Advance, save and return the signature counter shared with U2F */
+bool u2f_counter_next(U2fData* instance, uint32_t* value);
 #ifdef __cplusplus
 }
 #endif

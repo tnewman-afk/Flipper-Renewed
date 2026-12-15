@@ -11,6 +11,8 @@ extern "C" {
 #define U2F_CERT_KEY_FILE U2F_DATA_FOLDER "assets/cert_key.u2f"
 #define U2F_KEY_FILE      U2F_DATA_FOLDER "key.u2f"
 #define U2F_CNT_FILE      U2F_DATA_FOLDER "cnt.u2f"
+#define U2F_PASSKEY_FILE  U2F_DATA_FOLDER "passkeys.u2f"
+#define U2F_CERT_MAX_LEN  4096
 
 bool u2f_data_check(bool cert_only);
 

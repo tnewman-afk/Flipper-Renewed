@@ -240,7 +240,11 @@ static bool desktop_view_locked_input(InputEvent* event, void* context) {
 
         if(pin_locked) {
             if(event->key == InputKeyUp) {
-                locked_view->callback(DesktopLockedEventShowPinInput, locked_view->context);
+                if(event->type == InputTypeShort) {
+                    locked_view->callback(DesktopLockedEventShowPinInput, locked_view->context);
+                } else if(event->type == InputTypeLong) {
+                    locked_view->callback(DesktopLockedEventHoldUp, locked_view->context);
+                }
             } else {
                 locked_view->lock_count = 0;
             }

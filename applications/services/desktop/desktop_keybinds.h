@@ -25,4 +25,5 @@ void desktop_keybinds_migrate(Desktop* desktop);
 void desktop_keybinds_load(Desktop* desktop, DesktopKeybinds* keybinds);
 void desktop_keybinds_save(Desktop* desktop, const DesktopKeybinds* keybinds);
 void desktop_keybinds_free(DesktopKeybinds* keybinds);
+void desktop_launch_security_key(Desktop* desktop);
 void desktop_run_keybind(Desktop* desktop, InputType _type, InputKey _key);

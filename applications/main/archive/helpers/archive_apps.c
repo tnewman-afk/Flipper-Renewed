@@ -82,8 +82,15 @@ void archive_app_delete_file(void* context, const char* path) {
 
     if(app == ArchiveAppTypeU2f) {
         Storage* fs_api = furi_record_open(RECORD_STORAGE);
-        res = (storage_common_remove(fs_api, EXT_PATH("u2f/key.u2f")) == FSE_OK);
-        res |= (storage_common_remove(fs_api, EXT_PATH("u2f/cnt.u2f")) == FSE_OK);
+        res = (storage_common_remove(fs_api, U2F_KEY_FILE) == FSE_OK);
+        if(res) {
+            storage_common_remove(fs_api, U2F_CNT_FILE);
+            storage_common_remove(fs_api, U2F_CNT_FILE ".bak");
+            storage_common_remove(fs_api, U2F_CNT_FILE ".tmp");
+            storage_common_remove(fs_api, U2F_PASSKEY_FILE);
+            storage_common_remove(fs_api, U2F_PASSKEY_FILE ".bak");
+            storage_common_remove(fs_api, U2F_PASSKEY_FILE ".tmp");
+        }
         furi_record_close(RECORD_STORAGE);
 
         if(archive_is_favorite("/app:u2f/U2F Token")) {

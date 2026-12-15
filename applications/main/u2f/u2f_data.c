@@ -80,7 +80,7 @@ bool u2f_data_cert_check(void) {
             }
 
             size_t temp_len = ((file_buf[2] << 8) | (file_buf[3])) + 4;
-            if(temp_len != file_size) {
+            if(temp_len != file_size || temp_len > U2F_CERT_MAX_LEN) {
                 FURI_LOG_E(TAG, "Wrong certificate length");
                 break;
             }
@@ -106,7 +106,7 @@ uint32_t u2f_data_cert_load(uint8_t* cert) {
 
     if(storage_file_open(file, U2F_CERT_FILE, FSAM_READ, FSOM_OPEN_EXISTING)) {
         file_size = storage_file_size(file);
-        len_cur = storage_file_read(file, cert, file_size);
+        if(file_size <= U2F_CERT_MAX_LEN) len_cur = storage_file_read(file, cert, file_size);
         if(len_cur != file_size) len_cur = 0;
     }
 
@@ -122,7 +122,7 @@ static bool u2f_data_cert_key_encrypt(uint8_t* cert_key) {
 
     bool state = false;
     uint8_t iv[16];
-    uint8_t key[48];
+    uint8_t key[48] = {0};
     uint32_t cert_type = U2F_CERT_USER;
 
     FURI_LOG_I(TAG, "Encrypting user cert key");
@@ -136,6 +136,7 @@ static bool u2f_data_cert_key_encrypt(uint8_t* cert_key) {
     }
 
     if(!furi_hal_crypto_encrypt(cert_key, key, 32)) {
+        furi_hal_crypto_enclave_unload_key(U2F_DATA_FILE_ENCRYPTION_KEY_SLOT_UNIQUE);
         FURI_LOG_E(TAG, "Encryption failed");
         return false;
     }
@@ -167,7 +168,7 @@ bool u2f_data_cert_key_load(uint8_t* cert_key) {
 
     bool state = false;
     uint8_t iv[16];
-    uint8_t key[48];
+    uint8_t key[48] = {0};
     uint32_t cert_type = 0;
     uint8_t key_slot = 0;
     uint32_t version = 0;
@@ -228,6 +229,7 @@ bool u2f_data_cert_key_load(uint8_t* cert_key) {
 
                 if(!furi_hal_crypto_decrypt(key, cert_key, 32)) {
                     memset(cert_key, 0, 32);
+                    furi_hal_crypto_enclave_unload_key(key_slot);
                     FURI_LOG_E(TAG, "Decryption failed");
                     break;
                 }
@@ -258,7 +260,7 @@ bool u2f_data_key_load(uint8_t* device_key) {
 
     bool state = false;
     uint8_t iv[16];
-    uint8_t key[48];
+    uint8_t key[48] = {0};
     uint32_t version = 0;
 
     FuriString* filetype;
@@ -293,6 +295,7 @@ bool u2f_data_key_load(uint8_t* device_key) {
             memset(device_key, 0, 32);
             if(!furi_hal_crypto_decrypt(key, device_key, 32)) {
                 memset(device_key, 0, 32);
+                furi_hal_crypto_enclave_unload_key(U2F_DATA_FILE_ENCRYPTION_KEY_SLOT_UNIQUE);
                 FURI_LOG_E(TAG, "Decryption failed");
                 break;
             }
@@ -312,7 +315,7 @@ bool u2f_data_key_generate(uint8_t* device_key) {
     bool state = false;
     uint8_t iv[16];
     uint8_t key[32];
-    uint8_t key_encrypted[48];
+    uint8_t key_encrypted[48] = {0};
 
     // Generate random IV and key
     furi_hal_random_fill_buf(iv, 16);
@@ -324,6 +327,7 @@ bool u2f_data_key_generate(uint8_t* device_key) {
     }
 
     if(!furi_hal_crypto_encrypt(key, key_encrypted, 32)) {
+        furi_hal_crypto_enclave_unload_key(U2F_DATA_FILE_ENCRYPTION_KEY_SLOT_UNIQUE);
         FURI_LOG_E(TAG, "Encryption failed");
         return false;
     }
@@ -332,7 +336,7 @@ bool u2f_data_key_generate(uint8_t* device_key) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* flipper_format = flipper_format_file_alloc(storage);
 
-    if(flipper_format_file_open_always(flipper_format, U2F_KEY_FILE)) {
+    if(flipper_format_file_open_new(flipper_format, U2F_KEY_FILE)) {
         do {
             if(!flipper_format_write_header_cstr(
                    flipper_format, U2F_DEVICE_KEY_FILE_TYPE, U2F_DEVICE_KEY_VERSION))
@@ -340,8 +344,12 @@ bool u2f_data_key_generate(uint8_t* device_key) {
             if(!flipper_format_write_hex(flipper_format, "IV", iv, 16)) break;
             if(!flipper_format_write_hex(flipper_format, "Data", key_encrypted, 48)) break;
             state = true;
-            memcpy(device_key, key, 32);
         } while(0);
+        state = flipper_format_file_close(flipper_format) && state;
+        if(state)
+            memcpy(device_key, key, 32);
+        else
+            storage_common_remove(storage, U2F_KEY_FILE);
     }
 
     flipper_format_free(flipper_format);
@@ -357,7 +365,7 @@ bool u2f_data_cnt_read(uint32_t* cnt_val) {
     bool old_counter = false;
     uint8_t iv[16];
     U2fCounterData cnt;
-    uint8_t cnt_encr[48];
+    uint8_t cnt_encr[48] = {0};
     uint32_t version = 0;
 
     FuriString* filetype;
@@ -399,6 +407,7 @@ bool u2f_data_cnt_read(uint32_t* cnt_val) {
             memset(&cnt, 0, sizeof(U2fCounterData));
             if(!furi_hal_crypto_decrypt(cnt_encr, (uint8_t*)&cnt, sizeof(U2fCounterData))) {
                 memset(&cnt, 0, sizeof(U2fCounterData));
+                furi_hal_crypto_enclave_unload_key(U2F_DATA_FILE_ENCRYPTION_KEY_SLOT_UNIQUE);
                 FURI_LOG_E(TAG, "Decryption failed");
                 break;
             }
@@ -426,7 +435,7 @@ bool u2f_data_cnt_write(uint32_t cnt_val) {
     bool state = false;
     uint8_t iv[16];
     U2fCounterData cnt;
-    uint8_t cnt_encr[48];
+    uint8_t cnt_encr[48] = {0};
 
     // Generate random IV and key
     furi_hal_random_fill_buf(iv, 16);
@@ -440,6 +449,7 @@ bool u2f_data_cnt_write(uint32_t cnt_val) {
     }
 
     if(!furi_hal_crypto_encrypt((uint8_t*)&cnt, cnt_encr, 32)) {
+        furi_hal_crypto_enclave_unload_key(U2F_DATA_FILE_ENCRYPTION_KEY_SLOT_UNIQUE);
         FURI_LOG_E(TAG, "Encryption failed");
         return false;
     }
@@ -448,7 +458,7 @@ bool u2f_data_cnt_write(uint32_t cnt_val) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* flipper_format = flipper_format_file_alloc(storage);
 
-    if(flipper_format_file_open_always(flipper_format, U2F_CNT_FILE)) {
+    if(flipper_format_file_open_always(flipper_format, U2F_CNT_FILE ".tmp")) {
         do {
             if(!flipper_format_write_header_cstr(
                    flipper_format, U2F_COUNTER_FILE_TYPE, U2F_COUNTER_VERSION))
@@ -459,6 +469,19 @@ bool u2f_data_cnt_write(uint32_t cnt_val) {
         } while(0);
     }
 
+    state = flipper_format_file_close(flipper_format) && state;
+    if(state && storage_file_exists(storage, U2F_CNT_FILE)) {
+        storage_common_remove(storage, U2F_CNT_FILE ".bak");
+        state = storage_common_rename_safe(storage, U2F_CNT_FILE, U2F_CNT_FILE ".bak") == FSE_OK;
+    }
+    if(state) {
+        state = storage_common_rename_safe(storage, U2F_CNT_FILE ".tmp", U2F_CNT_FILE) == FSE_OK;
+        if(state)
+            storage_common_remove(storage, U2F_CNT_FILE ".bak");
+        else
+            storage_common_rename_safe(storage, U2F_CNT_FILE ".bak", U2F_CNT_FILE);
+    }
+    if(!state) storage_common_remove(storage, U2F_CNT_FILE ".tmp");
     flipper_format_free(flipper_format);
     furi_record_close(RECORD_STORAGE);
 

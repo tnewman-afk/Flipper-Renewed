@@ -53,6 +53,7 @@ struct Desktop {
     DesktopLockMenuView* lock_menu;
     DesktopDebugView* _debug_view; // Unused, kept for compatibility
     DesktopViewLocked* locked_view;
+    bool hold_up_after_pin;
     DesktopMainView* main_view;
     DesktopViewPinTimeout* pin_timeout_view;
     DesktopSlideshowView* slideshow_view;

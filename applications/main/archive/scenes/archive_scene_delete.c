@@ -34,7 +34,11 @@ void archive_scene_delete_on_enter(void* context) {
     path_extract_filename(current->path, filename, false);
 
     char delete_str[64];
-    snprintf(delete_str, sizeof(delete_str), "\e#Delete %s?\e#", furi_string_get_cstr(filename));
+    if(current->type == ArchiveFileTypeU2f) {
+        strlcpy(delete_str, "Erase ALL passkeys and\nU2F registrations?", sizeof(delete_str));
+    } else {
+        snprintf(delete_str, sizeof(delete_str), "\e#Delete %s?\e#", furi_string_get_cstr(filename));
+    }
     widget_add_text_box_element(
         app->widget, 0, 0, 128, 23, AlignCenter, AlignCenter, delete_str, false);
 

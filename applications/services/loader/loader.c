@@ -773,6 +773,8 @@ static LoaderMessageLoaderStatusResult loader_do_start_by_name(
         // Translate app names (mainly for RPC), and BadBT's earlier name Bad KB
         if(!strncmp(name, "Bad USB", strlen("Bad USB")) || !strcmp(name, "Bad KB")) {
             name = "BadBT";
+        } else if(!strcmp(name, "U2F")) {
+            name = "Security Key";
         }
 
         // check internal apps

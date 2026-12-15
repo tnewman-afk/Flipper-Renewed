@@ -483,6 +483,8 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
                 furi_string_set(line, "Renewed");
             } else if(furi_string_equal(line, "Bad KB")) {
                 furi_string_set(line, "BadBT");
+            } else if(furi_string_equal(line, "U2F")) {
+                furi_string_set(line, "Security Key");
             }
             loader_menu_find_add_app(app, storage, line);
         }

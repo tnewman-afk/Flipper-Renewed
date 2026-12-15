@@ -2,6 +2,7 @@
 #include "u2f_data.h"
 
 #include <furi.h>
+#include <storage/storage.h>
 #include <furi_hal.h>
 #include <furi_hal_random.h>
 
@@ -108,13 +109,40 @@ static int u2f_uecc_random_cb(void* context, uint8_t* dest, unsigned size) {
 }
 
 U2fData* u2f_alloc(void) {
-    return malloc(sizeof(U2fData));
+    return calloc(1, sizeof(U2fData));
 }
 
 void u2f_free(U2fData* U2F) {
     furi_assert(U2F);
     mbedtls_ecp_group_free(&U2F->group);
     free(U2F);
+}
+
+// Only a completely unused card may start at counter zero. A missing half
+// of an existing identity and a storage error both require recovery.
+static bool u2f_load_identity(U2fData* instance, Storage* storage) {
+    const FS_Error key = storage_common_stat(storage, U2F_KEY_FILE, NULL);
+    const FS_Error counter = storage_common_stat(storage, U2F_CNT_FILE, NULL);
+    if(key == FSE_OK) {
+        if(counter == FSE_NOT_EXIST) {
+            if(storage_common_rename_safe(storage, U2F_CNT_FILE ".bak", U2F_CNT_FILE) != FSE_OK)
+                return false;
+        } else if(counter != FSE_OK) {
+            return false;
+        }
+        return u2f_data_key_load(instance->device_key) && u2f_data_cnt_read(&instance->counter);
+    }
+    if(key != FSE_NOT_EXIST || counter != FSE_NOT_EXIST ||
+       storage_common_stat(storage, U2F_CNT_FILE ".bak", NULL) != FSE_NOT_EXIST ||
+       storage_common_stat(storage, U2F_PASSKEY_FILE, NULL) != FSE_NOT_EXIST ||
+       storage_common_stat(storage, U2F_PASSKEY_FILE ".bak", NULL) != FSE_NOT_EXIST)
+        return false;
+    if(!u2f_data_key_generate(instance->device_key)) return false;
+    instance->counter = 0;
+    if(u2f_data_cnt_write(0)) return true;
+    // This key was created here and no credential has been issued yet.
+    storage_common_remove(storage, U2F_KEY_FILE);
+    return false;
 }
 
 bool u2f_init(U2fData* U2F) {
@@ -128,24 +156,15 @@ bool u2f_init(U2fData* U2F) {
         FURI_LOG_E(TAG, "Certificate key load error");
         return false;
     }
-    if(u2f_data_key_load(U2F->device_key) == false) {
-        FURI_LOG_W(TAG, "Key loading error, generating new");
-        if(u2f_data_key_generate(U2F->device_key) == false) {
-            FURI_LOG_E(TAG, "Key write failed");
-            return false;
-        }
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    const bool ready = u2f_load_identity(U2F, storage);
+    furi_record_close(RECORD_STORAGE);
+    if(!ready) {
+        FURI_LOG_E(TAG, "Cannot open key and counter");
+        return false;
     }
-    if(u2f_data_cnt_read(&U2F->counter) == false) {
-        FURI_LOG_W(TAG, "Counter loading error, resetting counter");
-        U2F->counter = 0;
-        if(u2f_data_cnt_write(0) == false) {
-            FURI_LOG_E(TAG, "Counter write failed");
-            return false;
-        }
-    }
-
     mbedtls_ecp_group_init(&U2F->group);
-    mbedtls_ecp_group_load(&U2F->group, MBEDTLS_ECP_DP_SECP256R1);
+    if(mbedtls_ecp_group_load(&U2F->group, MBEDTLS_ECP_DP_SECP256R1)) return false;
 
     U2F->ready = true;
     return true;
@@ -314,6 +333,7 @@ static uint16_t u2f_register(U2fData* U2F, uint8_t* buf) {
     memcpy(&(resp->pub_key), &pub_key, sizeof(U2fPubKey));
     memcpy(&(resp->key_handle), &handle, sizeof(U2fKeyHandle));
     uint32_t cert_len = u2f_data_cert_load(resp->cert);
+    if(!cert_len) return 0;
     uint8_t signature_len = u2f_der_encode_signature(resp->cert + cert_len, signature);
     memcpy(resp->cert + cert_len + signature_len, state_no_error, 2);
 
@@ -412,9 +432,8 @@ static uint16_t u2f_authenticate(U2fData* U2F, uint8_t* buf) {
     uint8_t signature_len = u2f_der_encode_signature(resp->signature, signature);
     memcpy(resp->signature + signature_len, state_no_error, 2);
 
-    U2F->counter++;
-    FURI_LOG_D(TAG, "Counter: %lu", U2F->counter);
-    u2f_data_cnt_write(U2F->counter);
+    uint32_t persisted;
+    if(!u2f_counter_next(U2F, &persisted)) return 0;
 
     if(U2F->callback != NULL) U2F->callback(U2fNotifyAuthSuccess, U2F->context);
 
@@ -424,11 +443,13 @@ static uint16_t u2f_authenticate(U2fData* U2F, uint8_t* buf) {
 uint16_t u2f_msg_parse(U2fData* U2F, uint8_t* buf, uint16_t len) {
     furi_assert(U2F);
     if(!U2F->ready) return 0;
-    if((buf[0] != 0x00) && (len < 5)) return 0;
+    if(len < 5 || buf[0] != 0x00) return 0;
     if(buf[1] == U2F_CMD_REGISTER) { // Register request
+        if(len < sizeof(U2fRegisterReq)) return 0;
         return u2f_register(U2F, buf);
 
     } else if(buf[1] == U2F_CMD_AUTHENTICATE) { // Authenticate request
+        if(len < sizeof(U2fAuthReq)) return 0;
         return u2f_authenticate(U2F, buf);
 
     } else if(buf[1] == U2F_CMD_VERSION) { // Get U2F version string
@@ -440,6 +461,19 @@ uint16_t u2f_msg_parse(U2fData* U2F, uint8_t* buf, uint16_t len) {
         return 2;
     }
     return 0;
+}
+
+const uint8_t* u2f_get_device_key(U2fData* U2F) {
+    furi_assert(U2F);
+    return U2F->device_key;
+}
+
+bool u2f_counter_next(U2fData* U2F, uint32_t* value) {
+    furi_assert(U2F);
+    if(U2F->counter == UINT32_MAX) return false;
+    U2F->counter++;
+    *value = U2F->counter;
+    return u2f_data_cnt_write(U2F->counter);
 }
 
 void u2f_wink(U2fData* U2F) {

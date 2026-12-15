@@ -153,10 +153,14 @@ bool desktop_scene_pin_input_on_event(void* context, SceneManagerEvent event) {
             consumed = true;
             break;
         case DesktopPinInputEventUnlocked:
-        case DesktopGlobalApiUnlock:
+        case DesktopGlobalApiUnlock: {
+            const bool shortcut = desktop->hold_up_after_pin &&
+                                  event.event == DesktopPinInputEventUnlocked;
             desktop_unlock(desktop);
+            if(shortcut) desktop_launch_security_key(desktop);
             consumed = true;
             break;
+        }
         case DesktopPinInputEventBack:
             scene_manager_search_and_switch_to_previous_scene(
                 desktop->scene_manager, DesktopSceneLocked);
@@ -171,6 +175,7 @@ bool desktop_scene_pin_input_on_event(void* context, SceneManagerEvent event) {
 
 void desktop_scene_pin_input_on_exit(void* context) {
     Desktop* desktop = (Desktop*)context;
+    desktop->hold_up_after_pin = false;
     desktop_scene_locked_light_red(false);
 
     DesktopScenePinInputState* state = (DesktopScenePinInputState*)scene_manager_get_scene_state(

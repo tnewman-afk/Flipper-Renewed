@@ -47,6 +47,10 @@ void desktop_keybinds_migrate(Desktop* desktop) {
                     } else if(furi_string_equal(keybind, "Xtreme")) {
                         furi_string_set(keybind, "Renewed");
                     }
+                    if(type == DesktopKeybindTypeHold && key == DesktopKeybindKeyUp &&
+                       furi_string_equal(keybind, "_")) {
+                        furi_string_set(keybind, "Security Key");
+                    }
                     new[type][key] = keybind;
                 }
             }
@@ -56,6 +60,21 @@ void desktop_keybinds_migrate(Desktop* desktop) {
     }
 
     storage_common_remove(desktop->storage, OLD_DESKTOP_KEYBINDS_PATH);
+
+    // Upgrade a previously unassigned Hold Up once. A later choice of None sticks.
+    FlipperFormat* file = flipper_format_file_alloc(desktop->storage);
+    if(flipper_format_file_open_existing(file, DESKTOP_KEYBINDS_PATH)) {
+        FuriString* value = furi_string_alloc();
+        uint32_t revision = 1;
+        if(!flipper_format_read_uint32(file, "Revision", &revision, 1) &&
+           flipper_format_rewind(file) && flipper_format_read_string(file, "HoldUp", value) &&
+           furi_string_equal(value, "_")) {
+            flipper_format_rewind(file);
+            flipper_format_update_string_cstr(file, "HoldUp", "Security Key");
+        }
+        furi_string_free(value);
+    }
+    flipper_format_free(file);
 }
 
 const char* desktop_keybinds_defaults[DesktopKeybindTypeMAX][DesktopKeybindKeyMAX] = {
@@ -68,7 +87,7 @@ const char* desktop_keybinds_defaults[DesktopKeybindTypeMAX][DesktopKeybindKeyMA
         },
     [DesktopKeybindTypeHold] =
         {
-            [DesktopKeybindKeyUp] = "_",
+            [DesktopKeybindKeyUp] = "Security Key",
             [DesktopKeybindKeyDown] = "_",
             [DesktopKeybindKeyRight] = "Device Info",
             [DesktopKeybindKeyLeft] = "Lock with PIN",
@@ -149,6 +168,8 @@ void desktop_keybinds_save(Desktop* desktop, const DesktopKeybinds* keybinds) {
     FuriString* keybind_name = furi_string_alloc();
 
     if(flipper_format_file_open_always(file, DESKTOP_KEYBINDS_PATH)) {
+        const uint32_t revision = 1;
+        if(!flipper_format_write_uint32(file, "Revision", &revision, 1)) goto fail;
         for(DesktopKeybindType type = 0; type < DesktopKeybindTypeMAX; type++) {
             for(DesktopKeybindKey key = 0; key < DesktopKeybindKeyMAX; key++) {
                 furi_string_printf(
@@ -227,4 +248,13 @@ void desktop_run_keybind(Desktop* desktop, InputType _type, InputKey _key) {
     }
 
     furi_string_free(keybind);
+}
+
+void desktop_launch_security_key(Desktop* desktop) {
+    FuriString* binding =
+        desktop_keybinds_load_one(desktop, DesktopKeybindTypeHold, DesktopKeybindKeyUp);
+    if(furi_string_equal(binding, "Security Key") || furi_string_equal(binding, "U2F")) {
+        loader_start_detached_with_gui_error(desktop->loader, "Security Key", NULL);
+    }
+    furi_string_free(binding);
 }
