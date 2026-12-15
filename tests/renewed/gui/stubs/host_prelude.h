@@ -10,6 +10,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+
+/* The firmware heap hands out zeroed memory (furi/core/memmgr_heap.c) and some modules rely on it:
+ * icon_animation_alloc() leaves the starting frame to the heap. Match it so previews are stable. */
+void* host_malloc_zeroed(size_t size);
+#define malloc(size) host_malloc_zeroed(size)
+
 #ifdef _WIN32
 /* Pull in MSVC headers that spell __declspec(noreturn) before <stdnoreturn.h> redefines it. */
 #include <setjmp.h>

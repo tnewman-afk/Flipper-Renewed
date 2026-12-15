@@ -5,6 +5,10 @@
 #include <momentum/asset_packs_i.h>
 #include <momentum/settings.h>
 
+void* host_malloc_zeroed(size_t size) {
+    return calloc(1, size);
+}
+
 HostState host_state = {
     .now = {.hour = 9, .minute = 41, .second = 0, .day = 15, .month = 12, .year = 2026, .weekday = 2},
     .battery_pct = 82,

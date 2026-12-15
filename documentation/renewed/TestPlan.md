@@ -13,7 +13,7 @@
 
 - [ ] Check the wordmark while installing, the completion splash and all seven intro screens. Advance with OK and Right, return with Left and skip with Back. Check the old Momentum pack choice maps to Renewed without changing other packs.
 - [ ] Start with a saved menu containing Momentum, Bad KB and U2F. Open it in the editor, save it and reboot. Verify Renewed, BadBT and Security Key keep their positions. Test old shortcuts, a custom Hold Up and a deliberately disabled Hold Up after migration.
-- [ ] Try Ribbon with no history, three files for one app, a deleted file, 13 files across apps, long filenames, a custom menu and Settings. Open a recent file. Switch menu style, save and reboot. Check that the chosen style persists.
+- [ ] Try Ribbon with no history, three files for one app, a deleted file, 13 files across apps, long filenames, a custom menu and Settings. Open a recent file. Switch menu style, save and reboot. Check that the chosen style persists. In the top strip, hold Left and Right through the wrap line with a two-app menu and a menu of more than seven apps. Check a pinned FAP icon, the animated selected icon and a long name in the caption.
 - [ ] In BadBT connect two test hosts on different profiles and reconnect a previously bonded host. Check IN USE, LINKED and recent order. Rename, reboot, select a device and verify the correct profile. Remove a history entry and check that it still reconnects. Cancel profile unpairing before trying it on a disposable profile. Check rotating private addresses for duplicates.
 
 ## USB Security Key

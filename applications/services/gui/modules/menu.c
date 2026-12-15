@@ -47,7 +47,11 @@ typedef struct {
     size_t row_scroll;
 } MenuModel;
 
-#define RIBBON_ROWS 4
+#define RIBBON_ROWS  4
+#define RIBBON_ROW_H 10
+#define RIBBON_TOP   24 // first row, under the app strip and its caption
+#define RIBBON_PITCH 19 // app icons are up to 14 px wide; seven fill the width
+#define RIBBON_SIDE  3 // apps shown on each side of the selected one
 
 static void menu_process_up(Menu* menu);
 static void menu_process_down(Menu* menu);
@@ -127,60 +131,79 @@ static void menu_draw_ribbon(Canvas* canvas, MenuModel* model, FuriString* name)
     const size_t count = MenuItemArray_size(model->items);
     MenuItem* item = MenuItemArray_get(model->items, model->position);
 
-    // Neighbours peek in from both edges, the selected app is named in the pill
-    if(count > 1) {
-        menu_centered_icon(
-            canvas, MenuItemArray_get(model->items, (model->position + count - 1) % count), -2, 1, 14, 14);
-        menu_centered_icon(
-            canvas, MenuItemArray_get(model->items, (model->position + 1) % count), 115, 1, 14, 14);
+    // Every app in menu order, the selected one held in the middle in a black tab hanging from
+    // the top edge. Each app appears once, so short menus show fewer; a dotted line marks where
+    // the last app wraps around to the first.
+    const int32_t left = MIN((int32_t)(count - 1) / 2, RIBBON_SIDE);
+    const int32_t right = MIN((int32_t)count - 1 - left, RIBBON_SIDE);
+    canvas_draw_rbox(canvas, 55, 0, 18, 15, 3);
+    canvas_draw_box(canvas, 55, 0, 18, 4);
+    for(int32_t i = -left; i <= right; i++) {
+        const size_t index = (model->position + count + i) % count;
+        const int32_t x = 57 + i * RIBBON_PITCH;
+        canvas_set_color(canvas, i ? ColorBlack : ColorWhite);
+        menu_centered_icon(canvas, MenuItemArray_get(model->items, index), x, 0, 14, 14);
+        canvas_set_color(canvas, ColorBlack);
+        if(index == count - 1 && i < right) {
+            for(int32_t y = 1; y < 14; y += 2) {
+                canvas_draw_dot(canvas, x + 16 + (i == 0) - (i == -1), y);
+            }
+        }
     }
-    canvas_draw_rbox(canvas, 15, 0, 98, 17, 4);
-    canvas_set_color(canvas, ColorWhite);
-    menu_centered_icon(canvas, item, 19, 1, 14, 14);
-    canvas_set_font(canvas, FontPrimary);
+
+    // The selected app's name in small print, as a caption under the tab
+    canvas_set_font(canvas, FontBatteryPercent);
     menu_get_name(item, name, false);
-    elements_scrollable_text_line(
-        canvas, 37, 12, 73, name, menu_scroll_counter(model, model->row == 0), false);
-    canvas_set_color(canvas, ColorBlack);
+    elements_scrollable_text_line_centered(
+        canvas, 64, 22, 124, name, menu_scroll_counter(model, model->row == 0), false, true);
 
     const size_t total = menu_ribbon_rows(model, item);
     const bool bar = total > RIBBON_ROWS;
     canvas_set_font(canvas, FontSecondary);
     for(size_t i = 0; i < RIBBON_ROWS && model->row_scroll + i < total; i++) {
         const size_t row = model->row_scroll + i;
-        const int32_t y = 19 + i * 11;
+        const int32_t y = RIBBON_TOP + i * RIBBON_ROW_H;
         const char* label = "Open";
         const Icon* icon = &I_Ok_btn_9x9;
         if(row) model->rows->get(model->rows_context, item->index, row - 1, &label, &icon);
         const bool selected = row == model->row;
         if(selected) {
-            canvas_draw_rbox(canvas, 0, y, bar ? 123 : 128, 11, 3);
+            canvas_draw_rbox(canvas, 0, y, bar ? 123 : 128, RIBBON_ROW_H, 3);
             canvas_set_color(canvas, ColorWhite);
         }
         if(icon) {
             canvas_draw_icon(
                 canvas,
                 2 + (11 - icon_get_width(icon)) / 2,
-                y + (12 - icon_get_height(icon)) / 2,
+                y + (RIBBON_ROW_H + 1 - icon_get_height(icon)) / 2,
                 icon);
         }
         furi_string_set(name, label);
         elements_scrollable_text_line(
-            canvas, 16, y + 9, bar ? 105 : 110, name, menu_scroll_counter(model, selected && row), false);
+            canvas,
+            16,
+            y + 8,
+            bar ? 105 : 110,
+            name,
+            menu_scroll_counter(model, selected && row),
+            false);
         canvas_set_color(canvas, ColorBlack);
     }
-    if(bar) elements_scrollbar_pos(canvas, 127, 19, 45, model->row, total);
+    if(bar) {
+        elements_scrollbar_pos(
+            canvas, 127, RIBBON_TOP, RIBBON_ROWS * RIBBON_ROW_H, model->row, total);
+    }
 
     if(total == 1) {
         // Nothing to list yet: teach the two directions instead
         canvas_set_font(canvas, FontBatteryPercent);
-        canvas_draw_icon(canvas, 16, 36, &I_ButtonLeft_4x7);
-        canvas_draw_icon(canvas, 22, 36, &I_ButtonRight_4x7);
-        canvas_draw_str(canvas, 31, 43, "OTHER APPS");
+        canvas_draw_icon(canvas, 16, 38, &I_ButtonLeft_4x7);
+        canvas_draw_icon(canvas, 22, 38, &I_ButtonRight_4x7);
+        canvas_draw_str(canvas, 31, 45, "OTHER APPS");
         if(model->rows && model->rows->lists_files(model->rows_context, item->index)) {
-            canvas_draw_icon(canvas, 17, 49, &I_ButtonUp_7x4);
-            canvas_draw_icon(canvas, 17, 54, &I_ButtonDown_7x4);
-            canvas_draw_str(canvas, 31, 57, "FILES YOU OPEN");
+            canvas_draw_icon(canvas, 17, 50, &I_ButtonUp_7x4);
+            canvas_draw_icon(canvas, 17, 55, &I_ButtonDown_7x4);
+            canvas_draw_str(canvas, 31, 58, "FILES YOU OPEN");
         }
     }
 }

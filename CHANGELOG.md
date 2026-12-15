@@ -4,7 +4,7 @@
 
 ### Interface and apps
 
-- The [Ribbon menu](documentation/renewed/Interface.md) brings recent files and Settings pages to the main menu. Renewed art now appears in the updater, completion screen, seven-page tour and bundled pack.
+- The [Ribbon menu](documentation/renewed/Interface.md) brings recent files and Settings pages to the main menu. Its top strip shows up to seven apps in order, with the selected one in the middle and its name in small print. Renewed art now appears in the updater, completion screen, seven-page tour and bundled pack.
 - BadBT groups recently connected devices by Bluetooth profile. Select a device to switch to its profile. Existing scripts and profile keys retain their paths.
 - Hold Up on the desktop to open Security Key. Experimental USB passkeys, account selection and local PIN prompts sit alongside U2F. Use a test account and keep a separate sign-in method.
 - Infrared records and saves multi-remote sequences on the device. Smart Learn suggests matching buttons from local files.

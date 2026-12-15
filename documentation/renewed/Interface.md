@@ -6,7 +6,7 @@ These screens use the firmware drawing code, fonts and icons with sample data on
 
 ## Ribbon
 
-From the desktop, press **OK**. Move **Left** or **Right** to pick an app. The selected app shows its name beside the icon. **OK** opens the app. **Down** moves from **Open** to recent files for that app. Under Settings the rows are settings pages. Press **OK** on a row to open it directly.
+From the desktop, press **OK**. The strip along the top shows the menu's apps in order, up to seven at once. The selected app stays in the middle in the black tab, with its name in small print underneath. Move **Left** or **Right** to slide the strip to another app. A dotted line marks where the last app wraps around to the first. **OK** opens the app. **Down** moves from **Open** to recent files for that app. Under Settings the rows are settings pages. Press **OK** on a row to open it directly.
 
 Ribbon becomes the default once on upgrade. Change it under **Renewed → Interface → Mainmenu → Menu Style**. The old MNTM layout is called **Dashboard**. To revisit the seven-screen tour, choose **Show Renewed Intro** in Renewed. **OK** or **Right** advances, **Left** goes back and **Back** skips.
 
@@ -75,10 +75,11 @@ The top row shows Shelf, Ribbon, Columns, Home and Deck. The bottom row shows Di
 | Eliminate Spotlight and Columns | Spotlight showed a count without a file action. Columns left about 60 pixels for the file name. |
 | Refine Ribbon | A strip, a named selection and a title bar were compared. The named selection kept neighbouring icons visible and left four full-width action rows. |
 | Teach the controls | Empty rows explain the two directions before any history exists. The first-run tour demonstrates the same controls. |
+| Show more of the order | The owner found two neighbours too few to see where the other apps were. The strip now shows seven apps around the selected one. A small caption replaces the bold name, and rows of 10 pixels keep four of them on screen. |
 
 ![Three Ribbon versions with the same infrared file selected](images/ribbon_variants.png)
 
-Here the same **Soundbar** file is selected in all three versions. The left version spends a second line on the app title. The right version hides the neighbouring apps. The middle version fits the extra file and keeps both neighbours visible. This is the version used by the main menu.
+Here the same **Soundbar** file is selected in all three versions. The left version spends a second line on the app title. The right version hides the neighbouring apps. The middle version fits the extra file and keeps both neighbours visible. The main menu used it first. It now combines the strip on the left with the four rows of the middle version.
 
 These decisions came from rendered layouts and simulated button presses. Physical usability testing remains open. To reproduce the screen sheets after a firmware build, run the following commands from the repository root.
 
