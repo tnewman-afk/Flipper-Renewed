@@ -266,3 +266,11 @@ Max butthurt: 14
 Min level: 1
 Max level: 3
 Weight: 4
+
+# Loaded explicitly on level-up. Never part of idle rotation.
+Name: Levelup_128x64
+Min butthurt: 0
+Max butthurt: 0
+Min level: 0
+Max level: 0
+Weight: 0

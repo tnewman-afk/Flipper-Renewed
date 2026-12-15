@@ -23,7 +23,7 @@ char ANIMATION_MANIFEST_FILE[sizeof(ANIMATION_DIR) + 13 /*"/manifest.txt"*/];
 static void animation_storage_free_bubbles(BubbleAnimation* animation);
 static void animation_storage_free_frames(BubbleAnimation* animation);
 static void animation_storage_free_animation(BubbleAnimation** storage_animation);
-static BubbleAnimation* animation_storage_load_animation(const char* name);
+static BubbleAnimation* animation_storage_load_animation(const char* directory, const char* name);
 
 void animation_handler_select_manifest() {
     FuriString* anim_dir = furi_string_alloc();
@@ -198,7 +198,7 @@ StorageAnimation* animation_storage_find_animation(const char* name) {
         result =
             animation_storage_load_single_manifest_info(&storage_animation->manifest_info, name);
         if(result) {
-            storage_animation->animation = animation_storage_load_animation(name);
+            storage_animation->animation = animation_storage_load_animation(ANIMATION_DIR, name);
             result = !!storage_animation->animation;
         }
         if(!result) {
@@ -212,7 +212,7 @@ StorageAnimation* animation_storage_find_animation(const char* name) {
 StorageAnimation* animation_storage_load_external_animation(const char* name) {
     furi_assert(name);
 
-    BubbleAnimation* animation = animation_storage_load_animation(name);
+    BubbleAnimation* animation = animation_storage_load_animation(BASE_ANIMATION_DIR, name);
     if(!animation) return NULL;
 
     StorageAnimation* storage_animation = malloc(sizeof(StorageAnimation));
@@ -240,8 +240,8 @@ void animation_storage_cache_animation(StorageAnimation* storage_animation) {
 
     if(storage_animation->external) {
         if(!storage_animation->animation) {
-            storage_animation->animation =
-                animation_storage_load_animation(storage_animation->manifest_info.name);
+            storage_animation->animation = animation_storage_load_animation(
+                ANIMATION_DIR, storage_animation->manifest_info.name);
         }
     }
 }
@@ -310,6 +310,7 @@ static void animation_storage_free_frames(BubbleAnimation* animation) {
 
 static bool animation_storage_load_frames(
     Storage* storage,
+    const char* directory,
     const char* name,
     BubbleAnimation* animation,
     uint32_t* frame_order,
@@ -343,7 +344,7 @@ static bool animation_storage_load_frames(
 
     for(int i = 0; i < icon->frame_count; ++i) {
         frames_ok = false;
-        furi_string_printf(filename, "%s/%s/frame_%d.bm", ANIMATION_DIR, name, i);
+        furi_string_printf(filename, "%s/%s/frame_%d.bm", directory, name, i);
 
         if(storage_common_stat(storage, furi_string_get_cstr(filename), &file_info) != FSE_OK)
             break;
@@ -477,7 +478,7 @@ static bool animation_storage_load_bubbles(BubbleAnimation* animation, FlipperFo
     return success;
 }
 
-static BubbleAnimation* animation_storage_load_animation(const char* name) {
+static BubbleAnimation* animation_storage_load_animation(const char* directory, const char* name) {
     furi_assert(name);
     BubbleAnimation* animation = malloc(sizeof(BubbleAnimation));
 
@@ -498,7 +499,7 @@ static BubbleAnimation* animation_storage_load_animation(const char* name) {
 
         if(FSE_OK != storage_sd_status(storage)) break;
 
-        furi_string_printf(str, "%s/%s/" ANIMATION_META_FILE, ANIMATION_DIR, name);
+        furi_string_printf(str, "%s/%s/" ANIMATION_META_FILE, directory, name);
         if(!flipper_format_file_open_existing(ff, furi_string_get_cstr(str))) break;
         if(!flipper_format_read_header(ff, str, &u32value)) break;
         if(furi_string_cmp_str(str, "Flipper Animation")) break;
@@ -529,7 +530,8 @@ static BubbleAnimation* animation_storage_load_animation(const char* name) {
         }
 
         /* passive and active frames must be loaded up to this point */
-        if(!animation_storage_load_frames(storage, name, animation, u32array, width, height))
+        if(!animation_storage_load_frames(
+               storage, directory, name, animation, u32array, width, height))
             break;
 
         if(!flipper_format_read_uint32(ff, "Active cycles", &u32value, 1)) break; //-V779

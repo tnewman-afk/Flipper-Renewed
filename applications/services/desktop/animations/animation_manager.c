@@ -3,7 +3,7 @@
 #include <furi.h>
 #include <furi_hal.h>
 #include <dolphin/dolphin.h>
-#include <dolphin/helpers/dolphin_state.h>
+#include <momentum/asset_packs_i.h>
 #include <power/power_service/power.h>
 #include <storage/storage.h>
 #include <assets_icons.h>
@@ -40,6 +40,7 @@ struct AnimationManager {
     FuriPubSubSubscription* pubsub_subscription_dolphin;
     BubbleAnimationView* animation_view;
     OneShotView* one_shot_view;
+    StorageAnimation* levelup_animation;
     FuriTimer* idle_animation_timer;
     StorageAnimation* current_animation;
     AnimationManagerInteractCallback interact_callback;
@@ -196,8 +197,8 @@ bool animation_manager_interact_process(AnimationManager* animation_manager) {
         furi_record_close(RECORD_DOLPHIN);
     } else if(animation_manager->levelup_active) {
         animation_manager->levelup_active = false;
-        animation_manager_start_new_idle(animation_manager);
         animation_manager_switch_to_animation_view(animation_manager);
+        animation_manager_start_new_idle(animation_manager);
     } else if(animation_manager->state == AnimationManagerStateBlocked) {
         bool blocked = animation_manager_check_blocking(animation_manager);
 
@@ -396,6 +397,8 @@ static bool animation_manager_is_valid_idle_animation(
     furi_assert(info);
     furi_assert(info->name);
 
+    // Zero-weight entries are reserved for explicit playback, even with Unlock Anims.
+    if(!info->weight) return false;
     bool result = true;
 
     if(!strcmp(info->name, BAD_BATTERY_ANIMATION_NAME)) {
@@ -535,6 +538,14 @@ void animation_manager_unload_and_stall_animation(AnimationManager* animation_ma
         (animation_manager->state == AnimationManagerStateIdle) ||
         (animation_manager->state == AnimationManagerStateBlocked));
 
+    // The level has already been awarded. Drop both SD and pack references before
+    // the loader can unload the pack. Resume with an ordinary idle after the app.
+    if(animation_manager->levelup_active) {
+        animation_manager->levelup_active = false;
+        animation_manager_switch_to_animation_view(animation_manager);
+        animation_manager->state = AnimationManagerStateIdle;
+    }
+
     if(animation_manager->state == AnimationManagerStateBlocked) {
         animation_manager->state = AnimationManagerStateFreezedBlocked;
     } else if(animation_manager->state == AnimationManagerStateIdle) { //-V547
@@ -590,7 +601,8 @@ void animation_manager_load_and_continue_animation(AnimationManager* animation_m
                     animation_storage_get_meta(restore_animation);
                 bool valid = animation_manager_is_valid_idle_animation(manifest_info, &stats);
                 // Restore only if anim is valid and not the error anim
-                if(valid && strcmp(manifest_info->name, HARDCODED_ANIMATION_NAME) != 0) {
+                if(valid && strcmp(manifest_info->name, HARDCODED_ANIMATION_NAME) != 0 &&
+                   strcmp(manifest_info->name, NEW_MAIL_ANIMATION_NAME) != 0) {
                     animation_manager_replace_current_animation(
                         animation_manager, restore_animation);
                     animation_manager->state = AnimationManagerStateIdle;
@@ -630,26 +642,33 @@ static void animation_manager_switch_to_one_shot_view(AnimationManager* animatio
     furi_assert(animation_manager);
     furi_assert(!animation_manager->one_shot_view);
 
-    // For some reason, removing this unused check has a change to cause NULL pointer crashes
-    // Maybe getting stats has a side effect of synchronizing some state in dolphin service?
-    // Anyway dolphin_get_level() will always return between 1 and COUNT+1 (included) so can
-    // check this boundary to also prevent compiler optimizing it out (I don't trust GCC anymore)
-    Dolphin* dolphin = furi_record_open(RECORD_DOLPHIN);
-    DolphinStats stats = dolphin_stats(dolphin);
-    furi_record_close(RECORD_DOLPHIN);
+    // Keep Momentum's icon override and public symbol. The two final frames live
+    // in flash as a fallback when the full SD sequence is missing or unusable.
+    const Icon* icon = asset_packs_swap_icon(&A_Levelup_128x64);
+    if(icon == &A_Levelup_128x64 || icon->frame_count < 2 || !icon->frame_rate ||
+       icon->height > 64) {
+        icon = &A_Levelup_128x64;
+        StorageAnimation* levelup = animation_storage_load_external_animation("Levelup_128x64");
+        if(levelup) {
+            const Icon* full = &animation_storage_get_bubble_animation(levelup)->icon_animation;
+            if(full->frame_count >= 2 && full->frame_rate) {
+                icon = full;
+                animation_manager->levelup_animation = levelup;
+            } else {
+                animation_storage_free_storage_animation(&levelup);
+            }
+        }
+    }
 
     animation_manager->one_shot_view = one_shot_view_alloc();
     one_shot_view_set_interact_callback(
         animation_manager->one_shot_view, animation_manager_interact_callback, animation_manager);
     View* prev_view = bubble_animation_get_view(animation_manager->animation_view);
     View* next_view = one_shot_view_get_view(animation_manager->one_shot_view);
+    // Initialize the model before adding it to a live view stack.
+    one_shot_view_start_animation(animation_manager->one_shot_view, icon);
     view_stack_remove_view(animation_manager->view_stack, prev_view);
     view_stack_add_view(animation_manager->view_stack, next_view);
-    if(stats.level > 0 && stats.level <= DOLPHIN_LEVEL_COUNT + 1) {
-        one_shot_view_start_animation(animation_manager->one_shot_view, &A_Levelup_128x64);
-    } else {
-        furi_crash();
-    }
 }
 
 static void animation_manager_switch_to_animation_view(AnimationManager* animation_manager) {
@@ -662,4 +681,7 @@ static void animation_manager_switch_to_animation_view(AnimationManager* animati
     view_stack_add_view(animation_manager->view_stack, next_view);
     one_shot_view_free(animation_manager->one_shot_view);
     animation_manager->one_shot_view = NULL;
+    if(animation_manager->levelup_animation) {
+        animation_storage_free_storage_animation(&animation_manager->levelup_animation);
+    }
 }
