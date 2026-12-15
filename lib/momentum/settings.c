@@ -1,4 +1,4 @@
-#include "settings_i.h"
+﻿#include "settings_i.h"
 
 #include <furi_hal.h>
 #include <rgb_backlight.h>
@@ -163,6 +163,11 @@ void momentum_settings_load(void) {
                 continue;
             }
             if(!ok) flipper_format_rewind(file);
+        }
+
+        // The bundled pack was called Momentum before Flipper Renewed; the update removes it
+        if(!strcmp(momentum_settings.asset_pack, Momentum)) {
+            strlcpy(momentum_settings.asset_pack, Renewed, sizeof(momentum_settings.asset_pack));
         }
 
         furi_string_free(val_str);

@@ -102,10 +102,10 @@ void subghz_dialog_message_freq_error(SubGhz* subghz, SubGhzTx can_tx) {
         message_text = "Missing region file.\nReinstall firmware\nwith Web/App\nor bypass region.";
         break;
     case SubGhzTxBlockedRegion:
-        message_text = "Frequency outside\nof region range.\nMNTM > Protocols\n> Bypass Region";
+        message_text = "Frequency outside\nof region range.\nAllow in Renewed:\nProtocols > Bypass";
         break;
     case SubGhzTxBlockedDefault:
-        message_text = "Frequency outside\nof default range.\nMNTM > Protocols\n> Extend Bands";
+        message_text = "Frequency outside\nof default range.\nAllow in Renewed:\nProtocols > Extend";
         break;
     case SubGhzTxUnsupported:
         header_text = "Frequency not supported";

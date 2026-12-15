@@ -138,7 +138,9 @@ void cli_command_src(PipeSide* pipe, FuriString* args, void* context) {
     UNUSED(args);
     UNUSED(context);
 
-    printf("Flipper Renewed, built from:\r\n"
+    printf("Flipper Renewed\r\n"
+           "https://github.com/tnewman-afk/Flipper-Renewed\r\n"
+           "Built from:\r\n"
            "https://github.com/Next-Flip/Momentum-Firmware\r\n"
            "https://github.com/DarkFlippers/unleashed-firmware\r\n"
            "https://github.com/flipperdevices/flipperzero-firmware");
