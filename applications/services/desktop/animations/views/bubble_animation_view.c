@@ -8,6 +8,7 @@
 #include <gui/elements.h>
 #include <gui/view.h>
 #include <gui/icon_i.h>
+#include <toolbox/icon_data.h>
 #include <input/input.h>
 #include <stdint.h>
 #include <core/dangerous_defines.h>
@@ -260,18 +261,15 @@ static Icon* bubble_animation_clone_first_frame(const Icon* icon_orig) {
     furi_assert(icon_orig->frames);
     furi_assert(icon_orig->frames[0]);
 
-    Icon* icon_clone = malloc(sizeof(Icon));
+    // Copy only the encoded frame. A compressed frame can be hundreds of bytes
+    // shorter than its bitmap. Keep the icon, pointer and pixels in one allocation.
+    const size_t raw = ROUND_UP_TO(icon_orig->width, 8) * icon_orig->height;
+    const size_t bytes = icon_data_encoded_size(icon_orig->frames[0], raw);
+    Icon* icon_clone = malloc(sizeof(Icon) + sizeof(uint8_t*) + bytes);
     memcpy(icon_clone, icon_orig, sizeof(Icon));
-
-    icon_clone->frames = malloc(sizeof(uint8_t*));
-    /* icon bitmap can be either compressed or not. It is compressed if
-     * compressed size is less than original, so max size for bitmap is
-     * uncompressed (width * height) + 1 byte (in uncompressed case)
-     * for compressed header
-     */
-    size_t max_bitmap_size = ROUND_UP_TO(icon_orig->width, 8) * icon_orig->height + 1;
-    FURI_CONST_ASSIGN_PTR(icon_clone->frames[0], malloc(max_bitmap_size));
-    memcpy((void*)icon_clone->frames[0], icon_orig->frames[0], max_bitmap_size);
+    const uint8_t** slot = (const uint8_t**)(icon_clone + 1);
+    *slot = memcpy(slot + 1, icon_orig->frames[0], bytes);
+    icon_clone->frames = slot;
     FURI_CONST_ASSIGN(icon_clone->frame_count, 1);
 
     return icon_clone;
@@ -281,8 +279,6 @@ static void bubble_animation_release_frame(Icon** icon) {
     furi_assert(icon);
     furi_assert(*icon);
 
-    free((void*)(*icon)->frames[0]);
-    free((void*)(*icon)->frames);
     free(*icon);
     *icon = NULL;
 }
@@ -330,6 +326,9 @@ void bubble_animation_view_free(BubbleAnimationView* view) {
     furi_assert(view);
 
     furi_timer_free(view->timer);
+    BubbleAnimationViewModel* model = view_get_model(view->view);
+    if(model->freeze_frame) bubble_animation_release_frame(&model->freeze_frame);
+    view_commit_model(view->view, false);
     view_set_draw_callback(view->view, NULL);
     view_set_input_callback(view->view, NULL);
     view_set_context(view->view, NULL);

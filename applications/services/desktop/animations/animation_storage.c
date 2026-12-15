@@ -5,6 +5,8 @@
 #include <core/dangerous_defines.h>
 #include <storage/storage.h>
 #include <gui/icon_i.h>
+#include <toolbox/icon_data.h>
+#include <core/memmgr_private.h>
 
 #include "animation_manager.h"
 #include "animation_storage.h"
@@ -98,9 +100,7 @@ static bool animation_storage_load_single_manifest_info(
         result = true;
     } while(0);
 
-    if(!result && manifest_info->name) {
-        free((void*)manifest_info->name);
-    }
+    // The owning StorageAnimation releases the name even on a failed lookup.
     furi_string_free(read_string);
     flipper_format_free(file);
 
@@ -132,6 +132,8 @@ void animation_storage_fill_animation_list(StorageAnimationList_t* animation_lis
         do {
             storage_animation = malloc(sizeof(StorageAnimation));
             storage_animation->external = true;
+            // A large custom manifest must leave room for the parser and the GUI.
+            if(memmgr_get_free_heap() < 8192) break;
             storage_animation->animation = NULL;
             storage_animation->manifest_info.name = NULL;
 
@@ -296,6 +298,7 @@ static void animation_storage_free_frames(BubbleAnimation* animation) {
     furi_assert(animation);
 
     const Icon* icon = &animation->icon_animation;
+    if(!icon->frames) return;
     for(int i = 0; i < icon->frame_count; ++i) {
         if(icon->frames[i]) {
             free((void*)icon->frames[i]);
@@ -333,7 +336,7 @@ static bool animation_storage_load_frames(
 
     bool frames_ok = false;
     File* file = storage_file_alloc(storage);
-    FileInfo file_info;
+    FileInfo file_info = {0};
     FuriString* filename;
     filename = furi_string_alloc();
     size_t max_filesize = ROUND_UP_TO(width, 8) * height + 1;
@@ -360,8 +363,10 @@ static bool animation_storage_load_frames(
             break;
         }
 
-        FURI_CONST_ASSIGN_PTR(icon->frames[i], malloc(file_info.size));
-        if(storage_file_read(file, (void*)icon->frames[i], file_info.size) != file_info.size) {
+        uint8_t* frame = memmgr_try_alloc(file_info.size, 4096);
+        FURI_CONST_ASSIGN_PTR(icon->frames[i], frame);
+        if(!frame || storage_file_read(file, frame, file_info.size) != file_info.size ||
+           !icon_data_valid(frame, file_info.size, max_filesize - 1)) {
             FURI_LOG_E(TAG, "Read failed: \'%s\'", furi_string_get_cstr(filename));
             break;
         }
@@ -377,7 +382,6 @@ static bool animation_storage_load_frames(
             width,
             height,
             file_info.size);
-        animation_storage_free_frames(animation);
     } else {
         furi_check(animation->icon_animation.frames);
         for(int i = 0; i < animation->icon_animation.frame_count; ++i) {
@@ -418,8 +422,13 @@ static bool animation_storage_load_bubbles(BubbleAnimation* animation, FlipperFo
         const FrameBubble* bubble = animation->frame_bubble_sequences[0];
         int8_t index = -1;
         for(;;) {
-            if(!flipper_format_read_int32(ff, "Slot", &current_slot, 1)) break;
-            if((current_slot != 0) && (index == -1)) break;
+            if(!flipper_format_read_int32(ff, "Slot", &current_slot, 1)) {
+                success = (index + 1) == animation->frame_bubble_sequences_count;
+                break;
+            }
+            if(current_slot < 0 || current_slot >= animation->frame_bubble_sequences_count ||
+               memmgr_get_free_heap() < 4096)
+                break;
 
             if(current_slot == index) {
                 FURI_CONST_ASSIGN_PTR(bubble->next_bubble, malloc(sizeof(FrameBubble)));
@@ -432,7 +441,6 @@ static bool animation_storage_load_bubbles(BubbleAnimation* animation, FlipperFo
                  * have exact number of slots as specified in "Bubble slots" */
                 break;
             }
-            if(index >= animation->frame_bubble_sequences_count) break;
 
             if(!flipper_format_read_uint32(ff, "X", &u32value, 1)) break;
             FURI_CONST_ASSIGN(bubble->bubble.x, u32value);
@@ -456,7 +464,6 @@ static bool animation_storage_load_bubbles(BubbleAnimation* animation, FlipperFo
             if(!flipper_format_read_uint32(ff, "EndFrame", &u32value, 1)) break;
             FURI_CONST_ASSIGN(bubble->end_frame, u32value);
         }
-        success = (index + 1) == animation->frame_bubble_sequences_count;
     } while(0);
 
     if(!success) {
@@ -498,10 +505,13 @@ static BubbleAnimation* animation_storage_load_animation(const char* name) {
 
         if(!flipper_format_read_uint32(ff, "Width", &width, 1)) break;
         if(!flipper_format_read_uint32(ff, "Height", &height, 1)) break;
+        if(!width || width > 128 || !height || height > 64) break;
 
         if(!flipper_format_read_uint32(ff, "Passive frames", &u32value, 1)) break;
+        if(!u32value || u32value > UINT8_MAX) break;
         animation->passive_frames = u32value;
         if(!flipper_format_read_uint32(ff, "Active frames", &u32value, 1)) break;
+        if(u32value > (uint32_t)UINT8_MAX - animation->passive_frames) break;
         animation->active_frames = u32value;
 
         uint8_t frames = animation->passive_frames + animation->active_frames;
@@ -523,14 +533,22 @@ static BubbleAnimation* animation_storage_load_animation(const char* name) {
             break;
 
         if(!flipper_format_read_uint32(ff, "Active cycles", &u32value, 1)) break; //-V779
+        if(u32value > UINT8_MAX ||
+           u32value * animation->active_frames + animation->passive_frames > UINT8_MAX)
+            break;
         animation->active_cycles = u32value;
         if(!flipper_format_read_uint32(ff, "Frame rate", &u32value, 1)) break;
+        if(u32value > UINT8_MAX) break;
         uint32_t anim_speed = momentum_settings.anim_speed;
         u32value = (u32value * anim_speed) / 100;
-        FURI_CONST_ASSIGN(animation->icon_animation.frame_rate, u32value < 1 ? 1 : u32value);
-        if(!flipper_format_read_uint32(ff, "Duration", &u32value, 1)) break;
+        FURI_CONST_ASSIGN(
+            animation->icon_animation.frame_rate, CLAMP(u32value, (uint32_t)UINT8_MAX, 1U));
+        if(!flipper_format_read_uint32(ff, "Duration", &u32value, 1) || u32value > UINT16_MAX)
+            break;
         animation->duration = u32value;
-        if(!flipper_format_read_uint32(ff, "Active cooldown", &u32value, 1)) break;
+        if(!flipper_format_read_uint32(ff, "Active cooldown", &u32value, 1) ||
+           u32value > UINT16_MAX)
+            break;
         animation->active_cooldown = u32value;
 
         if(!animation_storage_load_bubbles(animation, ff)) break;
@@ -543,13 +561,8 @@ static BubbleAnimation* animation_storage_load_animation(const char* name) {
         free(u32array);
     }
 
-    if(!success) { //-V547
-        if(animation->frame_order) {
-            free((void*)animation->frame_order);
-        }
-        free(animation);
-        animation = NULL;
-    }
+    furi_record_close(RECORD_STORAGE);
+    if(!success) animation_storage_free_animation(&animation);
 
     return animation;
 }
@@ -557,23 +570,14 @@ static BubbleAnimation* animation_storage_load_animation(const char* name) {
 static void animation_storage_free_bubbles(BubbleAnimation* animation) {
     if(!animation->frame_bubble_sequences) return;
 
-    for(int i = 0; i < animation->frame_bubble_sequences_count;) {
-        const FrameBubble* const* bubble = &animation->frame_bubble_sequences[i];
-
-        if((*bubble) == NULL) break;
-
-        while((*bubble)->next_bubble != NULL) {
-            bubble = &(*bubble)->next_bubble;
+    for(size_t i = 0; i < animation->frame_bubble_sequences_count; ++i) {
+        const FrameBubble* bubble = animation->frame_bubble_sequences[i];
+        while(bubble) {
+            const FrameBubble* next = bubble->next_bubble;
+            free((void*)bubble->bubble.text);
+            free((void*)bubble);
+            bubble = next;
         }
-
-        if((*bubble)->bubble.text) {
-            free((void*)(*bubble)->bubble.text);
-        }
-        if((*bubble) == animation->frame_bubble_sequences[i]) {
-            ++i;
-        }
-        free((void*)*bubble);
-        FURI_CONST_ASSIGN_PTR(*bubble, NULL);
     }
     free((void*)animation->frame_bubble_sequences);
     animation->frame_bubble_sequences = NULL;

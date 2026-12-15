@@ -1,5 +1,7 @@
 #include "memmgr.h"
+#include "memmgr_private.h"
 #include <string.h>
+#include <stdbool.h>
 #include <furi_hal_memory.h>
 #include <FreeRTOS.h>
 
@@ -24,16 +26,14 @@ void* realloc(void* ptr, size_t size) {
         return NULL;
     }
 
+    if(!ptr) return pvPortMalloc(size);
+    const size_t old_size = memmgr_heap_get_block_size(ptr);
+    // Reallocating within the same alignment bucket cannot reclaim any memory.
+    if(size <= old_size && old_size - size < portBYTE_ALIGNMENT) return ptr;
     void* p = pvPortMalloc(size);
-    if(ptr != NULL) {
-        // Only what the old block holds can be copied. When the block grows, `size` is the
-        // new length, and reading that much out of the old one runs past its end. The
-        // rest of the new block is already zeroed by pvPortMalloc()
-        const size_t old_size = memmgr_heap_get_block_size(ptr);
-        memcpy(p, ptr, (old_size < size) ? old_size : size);
-        vPortFree(ptr);
-    }
-
+    // A growing block can only copy the original payload. The new tail is already zeroed.
+    memcpy(p, ptr, (old_size < size) ? old_size : size);
+    vPortFree(ptr);
     return p;
 }
 
@@ -104,16 +104,25 @@ size_t memmgr_pool_get_max_block(void) {
     return furi_hal_memory_max_pool_block();
 }
 
+static void* memmgr_aligned_alloc(size_t size, size_t alignment, size_t reserve, bool optional) {
+    // ELF alignment 0 or 1 means no extra alignment. The hidden pointer must still be aligned.
+    if(alignment & (alignment - 1)) return NULL;
+    if(alignment < sizeof(void*)) alignment = sizeof(void*);
+    const size_t offset = alignment - 1 + sizeof(void*);
+    if(size > SIZE_MAX - offset) return NULL;
+    void* raw = optional ? memmgr_try_alloc(size + offset, reserve) : malloc(size + offset);
+    if(!raw) return NULL;
+    void** aligned = (void**)(((uintptr_t)raw + offset) & ~(alignment - 1));
+    aligned[-1] = raw;
+    return aligned;
+}
+
+void* memmgr_try_aligned_alloc(size_t size, size_t alignment, size_t reserve) {
+    return memmgr_aligned_alloc(size, alignment, reserve, true);
+}
+
 void* aligned_malloc(size_t size, size_t alignment) {
-    void* p1; // original block
-    void** p2; // aligned block
-    int offset = alignment - 1 + sizeof(void*);
-    if((p1 = (void*)malloc(size + offset)) == NULL) {
-        return NULL;
-    }
-    p2 = (void**)(((size_t)(p1) + offset) & ~(alignment - 1));
-    p2[-1] = p1;
-    return p2;
+    return memmgr_aligned_alloc(size, alignment, 0, false);
 }
 
 void aligned_free(void* p) {

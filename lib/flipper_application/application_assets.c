@@ -1,4 +1,5 @@
 #include "application_assets.h"
+#include <core/memmgr_private.h>
 #include <toolbox/path.h>
 #include <storage/storage_i.h>
 
@@ -11,8 +12,8 @@
 #define FURI_LOG_E(...)
 #endif
 
-#define FLIPPER_APPLICATION_ASSETS_MAGIC 0x4F4C5A44
-#define FLIPPER_APPLICATION_ASSETS_VERSION 1
+#define FLIPPER_APPLICATION_ASSETS_MAGIC              0x4F4C5A44
+#define FLIPPER_APPLICATION_ASSETS_VERSION            1
 #define FLIPPER_APPLICATION_ASSETS_SIGNATURE_FILENAME ".assets.signature"
 
 #define BUFFER_SIZE 512
@@ -58,10 +59,14 @@ static uint8_t* flipper_application_assets_alloc_and_load_data(File* file, size_
         return NULL;
     }
 
-    data = malloc(length);
+    // Version 1 carries a 16-byte MD5 or a NUL-terminated relative path.
+    if((size && length != 16) || (!size && length < 2)) return NULL;
+    data = memmgr_try_alloc(length, 2048);
+    if(!data) return NULL;
 
     // read data
-    if(storage_file_read(file, (void*)data, length) != length) {
+    if(storage_file_read(file, data, length) != length ||
+       (!size && (data[length - 1] || memchr(data, 0, length - 1)))) {
         free((void*)data);
         return NULL;
     }
@@ -126,7 +131,7 @@ static bool flipper_application_assets_process_files(
             break;
         }
 
-        storage_file_close(destination);
+        if(!storage_file_close(destination)) break;
 
         free(path);
         path = NULL;
@@ -141,6 +146,7 @@ static bool flipper_application_assets_process_files(
     }
 
     storage_file_free(destination);
+    furi_string_free(full_path);
     furi_string_free(file_path);
 
     return success;
@@ -236,21 +242,12 @@ static AssetsSignatureResult flipper_application_assets_process_signature(
             break;
         }
 
-        size_t signature_size = storage_file_size(signature_file);
-        uint8_t* signature_file_data = malloc(signature_size);
-        if(storage_file_read(signature_file, signature_file_data, signature_size) !=
-           signature_size) {
-            FURI_LOG_E(TAG, "Can't read signature file");
-            free(signature_file_data);
-            break;
-        }
-
-        if(memcmp(*signature_data, signature_file_data, signature_size) == 0) {
-            FURI_LOG_D(TAG, "Assets signature is equal");
+        uint8_t saved[16];
+        if(storage_file_size(signature_file) == sizeof(saved) &&
+           storage_file_read(signature_file, saved, sizeof(saved)) == sizeof(saved) &&
+           memcmp(*signature_data, saved, sizeof(saved)) == 0) {
             result = AssetsSignatureResultEqual;
         }
-
-        free(signature_file_data);
     } while(0);
 
     storage_file_free(signature_file);
@@ -314,9 +311,7 @@ bool flipper_application_assets_load(
             FURI_LOG_D(TAG, "Assets signature not equal, loading");
 
             // remove old assets
-            FuriString* full_path = flipper_application_assets_alloc_app_full_path(app_name);
-            storage_simply_remove_recursive(storage, furi_string_get_cstr(full_path));
-            furi_string_free(full_path);
+            if(!storage_simply_remove_recursive(storage, furi_string_get_cstr(full_path))) break;
 
             FURI_LOG_D(TAG, "Assets removed");
         }
@@ -336,13 +331,9 @@ bool flipper_application_assets_load(
         }
 
         // process files
-        if(header.files_count && !flipper_application_assets_process_files(
-                                     storage,
-                                     file,
-                                     app_name,
-                                     header.files_count,
-                                     progress,
-                                     progress_context)) {
+        if(header.files_count &&
+           !flipper_application_assets_process_files(
+               storage, file, app_name, header.files_count, progress, progress_context)) {
             break;
         }
         if(progress) progress(progress_context, header.files_count, header.files_count);
@@ -357,13 +348,13 @@ bool flipper_application_assets_load(
                furi_string_get_cstr(signature_file_path),
                FSAM_WRITE,
                FSOM_CREATE_ALWAYS)) {
-            storage_file_write(signature_file, signature_data, signature_data_size);
+            result = storage_file_write(signature_file, signature_data, signature_data_size) ==
+                     signature_data_size;
+            if(!storage_file_close(signature_file)) result = false;
         }
 
         storage_file_free(signature_file);
         furi_string_free(signature_file_path);
-
-        result = true;
     } while(false);
 
     if(signature_data != NULL) {

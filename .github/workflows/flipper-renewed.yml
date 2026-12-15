@@ -17,10 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check out the pinned codec
+        run: git submodule update --init lib/heatshrink
       - name: Renewed power and idle timer tests
         run: SANITIZE=1 python3 tests/renewed/test_power.py
       - name: ESP backup failure and restore preflight tests
         run: SANITIZE=1 python3 tests/renewed/test_esp.py
+      - name: In-memory codec tests
+        run: SANITIZE=1 python3 tests/renewed/test_compress.py
+      - name: Heap stress and alignment tests
+        run: SANITIZE=1 python3 tests/renewed/test_heap.py
       - name: Production interpreter regression tests
         run: SANITIZE=1 python3 tests/momentum_pro/test_ducky3.py
       - name: Legacy mode boundary and indexed file-reader tests

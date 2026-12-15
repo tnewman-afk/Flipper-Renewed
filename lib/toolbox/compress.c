@@ -1,4 +1,5 @@
 #include "compress.h"
+#include "icon_data.h"
 
 #include <furi.h>
 #include <lib/heatshrink/heatshrink_encoder.h>
@@ -71,18 +72,19 @@ void compress_icon_decode(CompressIcon* instance, const uint8_t* icon_data, uint
     furi_check(icon_data);
     furi_check(output);
 
-    CompressHeader* header = (CompressHeader*)icon_data;
-    if(header->is_compressed) {
+    if(icon_data[0]) {
         size_t decoded_size = 0;
-        /* If decompression fails - check that decode_buf_size is large enough */
-        furi_check(compress_decode_internal(
-            instance->decoder,
-            icon_data,
-            /* Decoder will check/process headers again - need to pass them */
-            sizeof(CompressHeader) + header->compressed_buff_size,
-            instance->buffer,
-            instance->buffer_size,
-            &decoded_size));
+        const size_t encoded_size = icon_data_encoded_size(icon_data, 0);
+        if(!compress_decode_internal(
+               instance->decoder,
+               icon_data,
+               encoded_size,
+               instance->buffer,
+               instance->buffer_size,
+               &decoded_size)) {
+            // A corrupt SD icon should not reboot the GUI service.
+            memset(instance->buffer, 0, instance->buffer_size);
+        }
         *output = instance->buffer;
     } else {
         *output = (uint8_t*)&icon_data[1];
@@ -135,7 +137,7 @@ static bool compress_encode_internal(
     HSE_sink_res sink_res;
     HSE_poll_res poll_res;
     HSE_finish_res finish_res;
-    bool encode_failed = false;
+    bool encode_failed = data_out_size <= sizeof(CompressHeader);
     size_t sunk = 0;
     size_t res_buff_size = sizeof(CompressHeader);
 
@@ -161,8 +163,7 @@ static bool compress_encode_internal(
     }
 
     /* Notify sinking complete and poll encoded data */
-    finish_res = heatshrink_encoder_finish(encoder);
-    if(finish_res < 0) {
+    if(encode_failed || heatshrink_encoder_finish(encoder) < 0) {
         encode_failed = true;
     } else {
         do {
@@ -179,7 +180,8 @@ static bool compress_encode_internal(
 
     bool result = true;
     /* Write encoded data to output buffer if compression is efficient. Otherwise, write header and original data */
-    if(!encode_failed && (res_buff_size < data_in_size + 1)) {
+    if(!encode_failed && res_buff_size - sizeof(CompressHeader) <= UINT16_MAX &&
+       res_buff_size <= data_in_size) {
         CompressHeader header = {
             .is_compressed = 0x01,
             .reserved = 0x00,
@@ -282,28 +284,8 @@ static bool compress_decode_stream_internal(
     return !decode_failed;
 }
 
-typedef struct {
-    uint8_t* data_ptr;
-    size_t data_size;
-    bool is_source;
-} MemoryStreamState;
-
-static int32_t memory_stream_io_callback(void* context, uint8_t* ptr, size_t size) {
-    MemoryStreamState* state = (MemoryStreamState*)context;
-
-    if(size > state->data_size) {
-        size = state->data_size;
-    }
-    if(state->is_source) {
-        memcpy(ptr, state->data_ptr, size);
-    } else {
-        memcpy(state->data_ptr, ptr, size);
-    }
-    state->data_ptr += size;
-    state->data_size -= size;
-    return size;
-}
-
+// Decode in-memory assets directly into their destination. Keep the callback-based
+// streaming path for callers that genuinely need to read and write in chunks.
 static bool compress_decode_internal(
     heatshrink_decoder* decoder,
     const uint8_t* data_in,
@@ -316,39 +298,49 @@ static bool compress_decode_internal(
     furi_check(data_out);
     furi_check(data_res_size);
 
-    bool result = false;
-
-    CompressHeader* header = (CompressHeader*)data_in;
-    if(header->is_compressed) {
-        MemoryStreamState compressed_context = {
-            .data_ptr = (uint8_t*)&data_in[sizeof(CompressHeader)],
-            .data_size = header->compressed_buff_size,
-            .is_source = true,
-        };
-        MemoryStreamState decompressed_context = {
-            .data_ptr = data_out,
-            .data_size = data_out_size,
-            .is_source = false,
-        };
-        heatshrink_decoder_reset(decoder);
-        if((result = compress_decode_stream_internal(
-                decoder,
-                COMPRESS_ICON_ENCODED_BUFF_SIZE,
-                memory_stream_io_callback,
-                &compressed_context,
-                memory_stream_io_callback,
-                &decompressed_context))) {
-            *data_res_size = data_out_size - decompressed_context.data_size;
-        }
-    } else if(data_out_size >= data_in_size - 1) {
-        memcpy(data_out, &data_in[1], data_in_size);
-        *data_res_size = data_in_size - 1;
-        result = true;
-    } else {
-        /* Not enough space in output buffer */
-        result = false;
+    *data_res_size = 0;
+    if(data_in_size == 0) return false;
+    if(!data_in[0]) {
+        const size_t payload = data_in_size - 1;
+        if(payload > data_out_size) return false;
+        memcpy(data_out, data_in + 1, payload);
+        *data_res_size = payload;
+        return true;
     }
-    return result;
+    if(data_in_size < sizeof(CompressHeader)) return false;
+    const size_t end = icon_data_encoded_size(data_in, 0);
+    if(end > data_in_size || end == sizeof(CompressHeader)) return false;
+
+    heatshrink_decoder_reset(decoder);
+    size_t offset = sizeof(CompressHeader);
+    size_t written = 0;
+    while(offset < end) {
+        size_t sunk = 0;
+        if(heatshrink_decoder_sink(decoder, (uint8_t*)data_in + offset, end - offset, &sunk) !=
+               HSDR_SINK_OK ||
+           !sunk) {
+            return false;
+        }
+        offset += sunk;
+        HSD_poll_res result;
+        do {
+            // POLL_MORE can also mean the output fit exactly. Probe with one byte
+            // to distinguish that case from overflow, without touching the caller's tail.
+            uint8_t extra;
+            size_t count = 0;
+            const size_t available = data_out_size - written;
+            result = heatshrink_decoder_poll(
+                decoder,
+                available ? data_out + written : &extra,
+                available ? available : 1,
+                &count);
+            if(result < 0 || count > available) return false;
+            written += count;
+        } while(result == HSDR_POLL_MORE);
+    }
+    if(heatshrink_decoder_finish(decoder) != HSDR_FINISH_DONE) return false;
+    *data_res_size = written;
+    return true;
 }
 
 bool compress_encode(

@@ -370,11 +370,18 @@ void animation_manager_free(AnimationManager* animation_manager) {
         storage_get_pubsub(storage), animation_manager->pubsub_subscription_storage);
     furi_record_close(RECORD_STORAGE);
 
+    if(animation_manager->one_shot_view)
+        animation_manager_switch_to_animation_view(animation_manager);
     furi_string_free(animation_manager->freezed_animation_name);
     View* animation_view = bubble_animation_get_view(animation_manager->animation_view);
     view_stack_remove_view(animation_manager->view_stack, animation_view);
     bubble_animation_view_free(animation_manager->animation_view);
     furi_timer_free(animation_manager->idle_animation_timer);
+    if(animation_manager->current_animation) {
+        animation_storage_free_storage_animation(&animation_manager->current_animation);
+    }
+    view_stack_free(animation_manager->view_stack);
+    free(animation_manager);
 }
 
 View* animation_manager_get_animation_view(AnimationManager* animation_manager) {

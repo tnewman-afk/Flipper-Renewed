@@ -1,4 +1,5 @@
 #include "elf_file.h"
+#include <core/memmgr_private.h>
 #include "elf_file_i.h"
 
 #include <storage/storage.h>
@@ -446,7 +447,8 @@ typedef enum {
 
 static bool elf_load_debug_link(ELFFile* elf, Elf32_Shdr* section_header) {
     elf->debug_link_info.debug_link_size = section_header->sh_size;
-    elf->debug_link_info.debug_link = malloc(section_header->sh_size);
+    elf->debug_link_info.debug_link = memmgr_try_alloc(section_header->sh_size, 1024);
+    if(!elf->debug_link_info.debug_link) return false;
 
     return storage_file_seek(elf->fd, section_header->sh_offset, true) &&
            storage_file_read(elf->fd, elf->debug_link_info.debug_link, section_header->sh_size) ==
@@ -475,20 +477,15 @@ static ELFLoadSectionResult
         return ELFLoadSectionResultSuccess;
     }
 
-    size_t safe_size = section_header->sh_size + 1024;
-
-    furi_kernel_lock();
-
-    if(memmgr_heap_get_max_free_block() < safe_size) {
-        furi_kernel_unlock();
+    // Allocate and check actual alignment, allocator overhead and remaining capacity
+    // in one pass. No second traversal or time-of-check gap under fragmentation.
+    section->data =
+        memmgr_try_aligned_alloc(section_header->sh_size, section_header->sh_addralign, 1024);
+    if(!section->data) {
         FURI_LOG_E(TAG, "Not enough memory to load section data");
         return ELFLoadSectionResultNoMemory;
     }
-
-    section->data = aligned_malloc(section_header->sh_size, section_header->sh_addralign);
     section->size = section_header->sh_size;
-
-    furi_kernel_unlock();
 
     if(section_header->sh_type == SHT_NOBITS) {
         // BSS section, no data to load

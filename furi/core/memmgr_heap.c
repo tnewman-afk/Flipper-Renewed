@@ -36,6 +36,7 @@
  */
 
 #include "memmgr_heap.h"
+#include "memmgr_private.h"
 #include "check.h"
 #include <stdlib.h>
 #include <string.h>
@@ -255,8 +256,10 @@ size_t memmgr_heap_get_thread_memory(FuriThreadId thread_id) {
 
 #undef traceMALLOC
 static inline void traceMALLOC(void* pointer, size_t size) {
+    if(memmgr_heap_thread_trace_depth || MemmgrHeapThreadDict_empty_p(memmgr_heap_thread_dict))
+        return;
     FuriThreadId thread_id = furi_thread_get_current_id();
-    if(thread_id && memmgr_heap_thread_trace_depth == 0) {
+    if(thread_id) {
         memmgr_heap_thread_trace_depth++;
         MemmgrHeapAllocDict_t* alloc_dict =
             MemmgrHeapThreadDict_get(memmgr_heap_thread_dict, (uint32_t)thread_id);
@@ -270,8 +273,10 @@ static inline void traceMALLOC(void* pointer, size_t size) {
 #undef traceFREE
 static inline void traceFREE(void* pointer, size_t size) {
     UNUSED(size);
+    if(memmgr_heap_thread_trace_depth || MemmgrHeapThreadDict_empty_p(memmgr_heap_thread_dict))
+        return;
     FuriThreadId thread_id = furi_thread_get_current_id();
-    if(thread_id && memmgr_heap_thread_trace_depth == 0) {
+    if(thread_id) {
         memmgr_heap_thread_trace_depth++;
         MemmgrHeapAllocDict_t* alloc_dict =
             MemmgrHeapThreadDict_get(memmgr_heap_thread_dict, (uint32_t)thread_id);
@@ -330,7 +335,7 @@ void memmgr_heap_printf_free_blocks(void) {
 
 /*-----------------------------------------------------------*/
 
-void* pvPortMalloc(size_t xWantedSize) {
+static void* memmgr_heap_alloc(size_t xWantedSize, size_t reserve) {
     BlockLink_t* pxBlock;
     BlockLink_t* pxPreviousBlock;
     BlockLink_t* pxNewBlockLink;
@@ -387,7 +392,9 @@ void* pvPortMalloc(size_t xWantedSize) {
          * structure is used to determine who owns the block - the application or
          * the kernel, so it must be free. */
         if(heapBLOCK_SIZE_IS_VALID(xWantedSize) != 0) {
-            if((xWantedSize > 0) && (xWantedSize <= xFreeBytesRemaining)) {
+            // A remainder up to heapMINIMUM_BLOCK_SIZE goes to the caller unsplit.
+            if(xWantedSize > 0 && xWantedSize <= xFreeBytesRemaining &&
+               reserve <= xFreeBytesRemaining - xWantedSize) {
                 /* Traverse the list from the start (lowest address) block until
                  * one of adequate size is found. */
                 pxPreviousBlock = &xStart;
@@ -466,7 +473,7 @@ void* pvPortMalloc(size_t xWantedSize) {
             mtCOVERAGE_TEST_MARKER();
         }
 
-        traceMALLOC(pvReturn, xAllocatedBlockSize);
+        if(pvReturn) traceMALLOC(pvReturn, xAllocatedBlockSize);
 
         /* Prevent compiler warnings when trace macros are not used. */
         (void)xAllocatedBlockSize;
@@ -485,9 +492,18 @@ void* pvPortMalloc(size_t xWantedSize) {
 
     configASSERT((((size_t)pvReturn) & (size_t)portBYTE_ALIGNMENT_MASK) == 0);
 
-    furi_check(pvReturn, xWantedSize ? "out of memory" : "malloc(0)");
-    pvReturn = memset(pvReturn, 0, xToWipe);
-    return pvReturn;
+    return pvReturn ? memset(pvReturn, 0, xToWipe) : NULL;
+}
+
+void* pvPortMalloc(size_t size) {
+    void* result = memmgr_heap_alloc(size, 0);
+    furi_check(result, size ? "out of memory" : "malloc(0)");
+    return result;
+}
+
+void* memmgr_try_alloc(size_t size, size_t reserve) {
+    if(reserve > SIZE_MAX - heapMINIMUM_BLOCK_SIZE) return NULL;
+    return memmgr_heap_alloc(size, reserve + heapMINIMUM_BLOCK_SIZE);
 }
 /*-----------------------------------------------------------*/
 

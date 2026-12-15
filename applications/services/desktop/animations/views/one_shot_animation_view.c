@@ -118,10 +118,13 @@ void one_shot_view_start_animation(OneShotView* view, const Icon* icon) {
 
     OneShotViewModel* model = view_get_model(view->view);
     model->index = 0;
-    model->icon = asset_packs_swap_icon(icon);
+    const Icon* replacement = asset_packs_swap_icon(icon);
+    if(replacement->frame_count < 2 || !replacement->frame_rate || replacement->height > 64)
+        replacement = icon;
+    model->icon = replacement;
     model->block_input = true;
     view_commit_model(view->view, true);
-    furi_timer_start(view->update_timer, 1000 / model->icon->frame_rate);
+    furi_timer_start(view->update_timer, 1000 / replacement->frame_rate);
 }
 
 View* one_shot_view_get_view(OneShotView* view) {
