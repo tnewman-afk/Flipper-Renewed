@@ -122,3 +122,91 @@ int main(void) {
 }
 """)
 print("RTC (512 combinations), drain sessions and idle timers passed")
+
+DOCTOR = "applications/settings/power_settings_app/scenes/power_settings_scene_battery_doctor.c"
+exercise(r"""
+#include <stdio.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <assert.h>
+#include <string.h>
+typedef struct { uint32_t seconds, used_mah; } PowerDrainStats;
+typedef struct { bool gauge_is_ok; uint32_t capacity_remaining; } PowerInfo;
+""" + section(DOCTOR, "#define BATTERY_DOCTOR_MIN_SECONDS", "static const char* const battery_doctor_labels")
+    + section(DOCTOR, "static void battery_doctor_estimate(", "static void battery_doctor_refresh(")
+    + r"""
+int main(void) {
+    char a[20], b[20];
+    PowerInfo info = {.capacity_remaining=2100};
+    PowerDrainStats d = {0};
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"No gauge") && !strcmp(b,"-"));
+    info.gauge_is_ok = true;
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"On USB"));
+    d = (PowerDrainStats){7199, 3};
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"Measuring"));
+    d = (PowerDrainStats){7200, 2};
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"Measuring"));
+    d = (PowerDrainStats){7200, 3};
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"1.5mA") && !strcmp(b,"58 days"));
+    d = (PowerDrainStats){86400, 70};
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"2.9mA") && !strcmp(b,"30 days"));
+    d = (PowerDrainStats){44*86400, 1800};
+    info.capacity_remaining = 300;
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(a,"1.7mA") && !strcmp(b,"7 days"));
+    info.capacity_remaining = 1;
+    battery_doctor_estimate(&d, &info, a, b);
+    assert(!strcmp(b,"<1 hour"));
+    puts("Battery Doctor thresholds, rounding and time estimates passed");
+}
+""")
+
+exercise(r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <assert.h>
+#include <stdbool.h>
+typedef struct { int power; } PowerSettingsApp;
+typedef struct { uint32_t type, event; } SceneManagerEvent;
+enum {SceneManagerEventTypeCustom, SceneManagerEventTypeTick};
+static bool requested, confirmed;
+static unsigned prompts, fixes;
+#define power_is_otg_enabled(power) requested
+#define battery_doctor_confirm_power_off() (++prompts, confirmed)
+#define battery_doctor_check(app,i,state) ((void)(state), (void)(app), true)
+#define battery_doctor_fix(app,i) (fixes |= (1U << (i)))
+#define battery_doctor_refresh(app) ((void)(app))
+""" + section(DOCTOR, "enum BatteryDoctorIndex {", "// The gauge counts")
+    + section(DOCTOR, "bool power_settings_scene_battery_doctor_on_event(", "void power_settings_scene_battery_doctor_on_exit(")
+    + r"""
+int main(void) {
+    PowerSettingsApp app = {0};
+    SceneManagerEvent event = {SceneManagerEventTypeCustom, BatteryDoctorIndexFixAll};
+    requested = true;
+    power_settings_scene_battery_doctor_on_event(&app, event);
+    assert(prompts == 1 && !fixes);
+    confirmed = true;
+    power_settings_scene_battery_doctor_on_event(&app, event);
+    assert(prompts == 2 && fixes == 0x7c);
+    requested = false;
+    fixes = 0;
+    power_settings_scene_battery_doctor_on_event(&app, event);
+    assert(prompts == 2 && fixes == 0x3c);
+    requested = true;
+    confirmed = false;
+    fixes = 0;
+    event.event = BatteryDoctorIndexOtg;
+    power_settings_scene_battery_doctor_on_event(&app, event);
+    assert(prompts == 3 && !fixes);
+    event.event = BatteryDoctorIndexHeapTrace;
+    power_settings_scene_battery_doctor_on_event(&app, event);
+    assert(prompts == 3 && fixes == (1U << BatteryDoctorIndexHeapTrace));
+    puts("Battery Doctor cancellation and GPIO power confirmation passed");
+}
+""")

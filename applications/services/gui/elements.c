@@ -685,30 +685,36 @@ void elements_scrollable_text_line(
     elements_scrollable_text_line_centered(canvas, x, y, width, string, scroll, ellipsis, false);
 }
 
-void elements_scrollable_text_line_centered(
+static void elements_draw_scrollable_line(
     Canvas* canvas,
     int32_t x,
     int32_t y,
     size_t width,
-    FuriString* string,
+    const char* text,
     size_t scroll,
     bool ellipsis,
     bool centered) {
     furi_check(canvas);
-    furi_check(string);
+    furi_check(text);
+    if(!width) return;
 
-    FuriString* line = furi_string_alloc_set(string);
-
-    size_t len_px = canvas_string_width(canvas, furi_string_get_cstr(line));
-    bool marquee = momentum_settings.scroll_marquee;
+    // Most labels fit. Only allocate mutable storage if the text needs clipping.
+    FuriString* line = NULL;
+    size_t len_px = canvas_string_width(canvas, text);
     if(len_px > width) {
+        line = furi_string_alloc_set_str(text);
+        const bool marquee = momentum_settings.scroll_marquee;
         if(centered && !marquee) {
             centered = false;
             x -= width / 2;
         }
 
         if(ellipsis) {
-            width -= canvas_string_width(canvas, "...");
+            const size_t dots = canvas_string_width(canvas, "...");
+            if(dots <= width)
+                width -= dots;
+            else
+                ellipsis = false;
         }
 
         // Calculate scroll size
@@ -743,7 +749,7 @@ void elements_scrollable_text_line_centered(
             } else {
                 scroll_size += 3;
                 scroll = scroll % scroll_size;
-                furi_string_right(line, scroll);
+                furi_string_right(line, MIN(scroll, furi_string_size(line)));
             }
         }
 
@@ -756,15 +762,29 @@ void elements_scrollable_text_line_centered(
         if(ellipsis) {
             furi_string_cat(line, "...");
         }
+        text = furi_string_get_cstr(line);
     }
 
     if(centered) {
-        canvas_draw_str_aligned(
-            canvas, x, y, AlignCenter, AlignBottom, furi_string_get_cstr(line));
+        canvas_draw_str_aligned(canvas, x, y, AlignCenter, AlignBottom, text);
     } else {
-        canvas_draw_str(canvas, x, y, furi_string_get_cstr(line));
+        canvas_draw_str(canvas, x, y, text);
     }
-    furi_string_free(line);
+    if(line) furi_string_free(line);
+}
+
+void elements_scrollable_text_line_centered(
+    Canvas* canvas,
+    int32_t x,
+    int32_t y,
+    size_t width,
+    FuriString* string,
+    size_t scroll,
+    bool ellipsis,
+    bool centered) {
+    furi_check(string);
+    elements_draw_scrollable_line(
+        canvas, x, y, width, furi_string_get_cstr(string), scroll, ellipsis, centered);
 }
 
 void elements_text_box(
@@ -1027,8 +1047,5 @@ void elements_scrollable_text_line_str(
     size_t scroll,
     bool ellipsis,
     bool centered) {
-    furi_check(string);
-    FuriString* line = furi_string_alloc_set_str(string);
-    elements_scrollable_text_line_centered(canvas, x, y, width, line, scroll, ellipsis, centered);
-    furi_string_free(line);
+    elements_draw_scrollable_line(canvas, x, y, width, string, scroll, ellipsis, centered);
 }

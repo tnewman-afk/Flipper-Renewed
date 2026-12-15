@@ -298,10 +298,9 @@ static bool system_settings_custom_event_callback(void* context, uint32_t event)
         dialog_message_set_header(msg, "Disable DeepSleep?", 64, 4, AlignCenter, AlignTop);
         dialog_message_set_text(
             msg,
-            "Disabling will consume 400%\n"
-            "more battery life. Only\n"
-            "disable if you have a\n"
-            "specific reason.",
+            "Legacy sleep uses more\n"
+            "power while idle.\n"
+            "Use only when needed.",
             64,
             36,
             AlignCenter,

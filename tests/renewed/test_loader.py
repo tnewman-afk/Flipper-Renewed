@@ -93,3 +93,56 @@ int main(void) {
     puts("FAP memory, manifests, progress and animated icon pack reload passed");
 }
 """)
+
+exercise(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define furi_check assert
+#define MIN(a,b) ((a)<(b)?(a):(b))
+typedef char FuriString;
+typedef struct { char line[64]; bool centered; } Canvas;
+static struct { bool scroll_marquee; } momentum_settings;
+static char scratch[64];
+static unsigned allocations, releases;
+static char* furi_string_alloc_set_str(const char* text) {
+    assert(++allocations == releases+1);
+    return strcpy(scratch, text);
+}
+#define furi_string_size strlen
+#define furi_string_get_cstr(x) (x)
+#define furi_string_get_char(s,i) ((s)[i])
+#define furi_string_left(s,n) ((s)[n]=0)
+#define furi_string_cat strcat
+#define furi_string_free(s) (++releases)
+#define canvas_string_width(c,s) strlen(s)
+#define canvas_glyph_width(c,ch) 1U
+#define canvas_draw_str(c,x,y,s) ((void)(x),(void)(y),(c)->centered=false,strcpy((c)->line,s))
+#define canvas_draw_str_aligned(c,x,y,h,v,s) ((void)(x),(void)(y),(c)->centered=true,strcpy((c)->line,s))
+static void furi_string_right(char* s, size_t n) {
+    assert(n <= strlen(s));
+    memmove(s, s+n, strlen(s)-n+1);
+}
+""" + section(GUI + "elements.c", "static void elements_draw_scrollable_line(", "void elements_text_box(")
+    + r"""
+int main(void) {
+    Canvas c = {0};
+    char label[] = "Menu";
+    for(int i=0;i<1000;i++)
+        elements_scrollable_text_line_centered(&c,0,0,4,label,i,true,true);
+    assert(allocations == 0 && c.centered && !strcmp(c.line,label));
+    for(int mode=0;mode<2;mode++) {
+        momentum_settings.scroll_marquee = mode;
+        for(size_t width=1;width<4;width++) {
+            for(size_t offset=0;offset<32;offset++) {
+                elements_draw_scrollable_line(&c,0,0,width,label,offset,true,false);
+                assert(strlen(c.line)<=width && !strcmp(label,"Menu"));
+            }
+        }
+    }
+    assert(allocations == 192 && releases == allocations);
+    puts("1000 fitting labels with no allocation and 192 clipping cases passed");
+}
+""")

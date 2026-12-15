@@ -27,6 +27,7 @@ typedef struct {
     DialogEx* dialog;
     PowerInfo info;
     VariableItemList* variable_item_list;
+    VariableItem* doctor_rows[8];
 
     bool about_battery;
 } PowerSettingsApp;

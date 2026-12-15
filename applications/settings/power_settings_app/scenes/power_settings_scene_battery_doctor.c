@@ -1,6 +1,7 @@
 #include "../power_settings_app.h"
 
 #include <furi_hal_rtc.h>
+#include <dialogs/dialogs.h>
 
 // Battery Doctor: the average drain measured since the Flipper left USB power, and the settings
 // that cost battery while it sleeps. Pressing OK on a flagged setting fixes it.
@@ -91,57 +92,80 @@ static void battery_doctor_fix(PowerSettingsApp* app, uint32_t index) {
     }
 }
 
-static void battery_doctor_set_text(PowerSettingsApp* app, uint32_t index, const char* text) {
-    variable_item_set_current_value_text(
-        variable_item_list_get(app->variable_item_list, index), text);
+static bool battery_doctor_confirm_power_off(void) {
+    DialogsApp* dialogs = furi_record_open(RECORD_DIALOGS);
+    DialogMessage* message = dialog_message_alloc();
+    dialog_message_set_header(message, "Turn off GPIO 5V?", 64, 4, AlignCenter, AlignTop);
+    dialog_message_set_text(
+        message, "This cuts power to\nconnected modules.", 64, 32, AlignCenter, AlignCenter);
+    dialog_message_set_buttons(message, "Cancel", NULL, "Turn off");
+    const bool confirmed = dialog_message_show(dialogs, message) == DialogMessageButtonRight;
+    dialog_message_free(message);
+    furi_record_close(RECORD_DIALOGS);
+    return confirmed;
+}
+
+static void battery_doctor_estimate(
+    const PowerDrainStats* drain,
+    const PowerInfo* info,
+    char* average,
+    char* remaining) {
+    const size_t size = 20;
+    snprintf(remaining, size, "-");
+    if(!info->gauge_is_ok) {
+        snprintf(average, size, "No gauge");
+    } else if(!drain->seconds) {
+        snprintf(average, size, "On USB");
+    } else if(drain->seconds < BATTERY_DOCTOR_MIN_SECONDS || drain->used_mah < BATTERY_DOCTOR_MIN_MAH) {
+        snprintf(average, size, "Measuring");
+    } else {
+        // Round only the displayed current. Derive the time directly from gauge units.
+        const uint32_t tenths =
+            ((uint64_t)drain->used_mah * 36000U + drain->seconds / 2) / drain->seconds;
+        snprintf(
+            average, size, "%lu.%lumA", (unsigned long)(tenths / 10), (unsigned long)(tenths % 10));
+        const uint32_t hours = (uint64_t)info->capacity_remaining * drain->seconds /
+                               ((uint64_t)drain->used_mah * 3600U);
+        if(hours == 0) {
+            snprintf(remaining, size, "<1 hour");
+        } else if(hours >= 48) {
+            snprintf(remaining, size, "%lu days", (unsigned long)(hours / 24));
+        } else {
+            snprintf(remaining, size, "%lu hours", (unsigned long)hours);
+        }
+    }
 }
 
 static void battery_doctor_refresh(PowerSettingsApp* app) {
-    char text[32];
-
     PowerDrainStats drain;
     power_get_drain_stats(app->power, &drain);
     power_get_info(app->power, &app->info);
 
-    float avg_ma = 0.0f;
-    if(!app->info.gauge_is_ok) {
-        snprintf(text, sizeof(text), "No gauge");
-    } else if(!drain.seconds) {
-        snprintf(text, sizeof(text), "On USB");
-    } else if(drain.seconds < BATTERY_DOCTOR_MIN_SECONDS || drain.used_mah < BATTERY_DOCTOR_MIN_MAH) {
-        snprintf(text, sizeof(text), "Measuring");
-    } else {
-        avg_ma = (float)drain.used_mah * 3600.0f / (float)drain.seconds;
-        snprintf(text, sizeof(text), "%.1fmA", (double)avg_ma);
-    }
-    battery_doctor_set_text(app, BatteryDoctorIndexDrain, text);
-
-    if(avg_ma > 0.0f) {
-        const uint32_t hours = (uint32_t)((float)app->info.capacity_remaining / avg_ma);
-        if(hours == 0) {
-            snprintf(text, sizeof(text), "<1 hour");
-        } else if(hours >= 48) {
-            snprintf(text, sizeof(text), "%lu days", hours / 24);
-        } else {
-            snprintf(text, sizeof(text), "%lu hours", hours);
-        }
-    } else {
-        snprintf(text, sizeof(text), "-");
-    }
-    battery_doctor_set_text(app, BatteryDoctorIndexTimeLeft, text);
-
-    uint32_t found = 0;
+    char average[20], remaining[20], summary[16];
+    battery_doctor_estimate(&drain, &app->info, average, remaining);
+    const char* values[BatteryDoctorIndexCount] = {
+        [BatteryDoctorIndexDrain] = average,
+        [BatteryDoctorIndexTimeLeft] = remaining,
+        [BatteryDoctorIndexFixAll] = summary,
+    };
+    uint8_t found = 0;
     for(uint32_t i = BATTERY_DOCTOR_FIRST_CHECK; i <= BATTERY_DOCTOR_LAST_CHECK; i++) {
-        const char* state;
-        if(battery_doctor_check(app, i, &state)) found++;
-        battery_doctor_set_text(app, i, state);
+        if(battery_doctor_check(app, i, &values[i])) found++;
     }
     if(found) {
-        snprintf(text, sizeof(text), "%lu found", found);
+        snprintf(summary, sizeof(summary), "%lu found", (unsigned long)found);
     } else {
-        snprintf(text, sizeof(text), "All good");
+        snprintf(summary, sizeof(summary), "All good");
     }
-    battery_doctor_set_text(app, BatteryDoctorIndexFixAll, text);
+
+    // The list getter schedules a redraw. Cache the rows on entry and publish all
+    // values under one model lock, after all power service calls have returned.
+    View* view = variable_item_list_get_view(app->variable_item_list);
+    view_get_model(view);
+    for(size_t i = 0; i < BatteryDoctorIndexCount; ++i) {
+        variable_item_set_current_value_text(app->doctor_rows[i], values[i]);
+    }
+    view_commit_model(view, true);
 }
 
 static void battery_doctor_enter_callback(void* context, uint32_t index) {
@@ -154,6 +178,11 @@ void power_settings_scene_battery_doctor_on_enter(void* context) {
 
     for(uint32_t i = 0; i < BatteryDoctorIndexCount; i++) {
         variable_item_list_add(app->variable_item_list, battery_doctor_labels[i], 1, NULL, app);
+    }
+    _Static_assert(COUNT_OF(app->doctor_rows) == BatteryDoctorIndexCount, "Battery Doctor rows");
+    // Adding an item can move the array. Only take pointers once the list is complete.
+    for(uint32_t i = 0; i < BatteryDoctorIndexCount; ++i) {
+        app->doctor_rows[i] = variable_item_list_get(app->variable_item_list, i);
     }
     variable_item_list_set_enter_callback(
         app->variable_item_list, battery_doctor_enter_callback, app);
@@ -169,15 +198,15 @@ bool power_settings_scene_battery_doctor_on_event(void* context, SceneManagerEve
 
     if(event.type == SceneManagerEventTypeCustom) {
         const char* state;
-        if(event.event == BatteryDoctorIndexFixAll) {
-            for(uint32_t i = BATTERY_DOCTOR_FIRST_CHECK; i <= BATTERY_DOCTOR_LAST_CHECK; i++) {
-                if(battery_doctor_check(app, i, &state)) battery_doctor_fix(app, i);
-            }
-        } else if(
-            event.event >= BATTERY_DOCTOR_FIRST_CHECK &&
-            event.event <= BATTERY_DOCTOR_LAST_CHECK &&
-            battery_doctor_check(app, event.event, &state)) {
-            battery_doctor_fix(app, event.event);
+        const bool all = event.event == BatteryDoctorIndexFixAll;
+        const bool cut_power =
+            (all || event.event == BatteryDoctorIndexOtg) && power_is_otg_enabled(app->power);
+        if(cut_power && !battery_doctor_confirm_power_off()) return true;
+
+        for(uint32_t i = BATTERY_DOCTOR_FIRST_CHECK; i <= BATTERY_DOCTOR_LAST_CHECK; i++) {
+            if(!all && i != event.event) continue;
+            if(i == BatteryDoctorIndexOtg && !cut_power) continue;
+            if(battery_doctor_check(app, i, &state)) battery_doctor_fix(app, i);
         }
         battery_doctor_refresh(app);
         consumed = true;
@@ -191,5 +220,6 @@ bool power_settings_scene_battery_doctor_on_event(void* context, SceneManagerEve
 
 void power_settings_scene_battery_doctor_on_exit(void* context) {
     PowerSettingsApp* app = context;
+    memset(app->doctor_rows, 0, sizeof(app->doctor_rows));
     variable_item_list_reset(app->variable_item_list);
 }
