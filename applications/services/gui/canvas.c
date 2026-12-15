@@ -1,6 +1,7 @@
 #include "canvas_i.h"
 #include "canvas.h"
 #include "icon_animation_i.h"
+#include "icon_i.h"
 
 #include <furi.h>
 #include <furi_hal.h>
@@ -314,11 +315,13 @@ static void _canvas_draw_icon_animation(
     y += canvas->offset_y;
 
     uint8_t* icon_data = NULL;
-    compress_icon_decode(
-        canvas->compress_icon, icon_animation_get_data(icon_animation), &icon_data);
+    const Icon* icon = asset_packs_swap_icon(icon_animation->icon);
+    if(!icon->frame_count) return;
+    const uint8_t frame = icon_animation->frame % icon->frame_count;
+    compress_icon_decode(canvas->compress_icon, icon->frames[frame], &icon_data);
 
-    int32_t width = icon_animation_get_width(icon_animation);
-    int32_t height = icon_animation_get_height(icon_animation);
+    int32_t width = icon->width;
+    int32_t height = icon->height;
     int32_t width_scaled = (width * width_scale) / 100;
     int32_t height_scaled = (height * height_scale) / 100;
 

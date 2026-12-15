@@ -12,19 +12,12 @@
 struct IconAnimation {
     const Icon* icon;
     uint8_t frame;
+    uint8_t frame_count;
     bool animating;
     FuriTimer* timer;
     IconAnimationCallback callback;
     void* callback_context;
 };
-
-/** Get pointer to current frame data
- *
- * @param      instance  IconAnimation instance
- *
- * @return     pointer to current frame XBM bitmap data
- */
-const uint8_t* icon_animation_get_data(const IconAnimation* instance);
 
 /** Advance to next frame
  *

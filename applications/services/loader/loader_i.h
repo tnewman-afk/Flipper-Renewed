@@ -36,6 +36,7 @@ struct Loader {
     Gui* gui;
     ViewHolder* view_holder;
     Loading* loading;
+    bool deferred_loading;
 };
 
 typedef enum {

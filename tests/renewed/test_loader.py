@@ -1,0 +1,95 @@
+"""Check loader rejection, progress and animated view lifetime on a simulated pack reload."""
+from host import ROOT, section, exercise
+
+LOADER = "applications/services/loader/loader.c"
+FAP = "lib/flipper_application/flipper_application.c"
+GUI = "applications/services/gui/"
+
+exercise(r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+typedef struct { int loading; } Loader;
+static size_t updates, titles, available, largest;
+static float last;
+#define loading_set_text(x,y) ((void)(x), (void)(y), ++titles)
+#define loading_set_progress(x,y) ((void)(x), ++updates, last=(y))
+#define memmgr_get_free_heap() available
+#define memmgr_heap_get_max_free_block() largest
+""" + section(LOADER, "static void loader_assets_progress(", "static LoaderMessageLoaderStatusResult loader_start_external_app(")
+    + r"""
+typedef struct { uint16_t stack_size; char name[32]; } FlipperApplicationManifestOfw;
+typedef struct { uint16_t stack_size; char name[32]; uint16_t flags; } FlipperApplicationManifestEx;
+typedef FlipperApplicationManifestEx FlipperApplicationManifest;
+#define FlipperApplicationFlagDefault 0
+typedef FlipperApplicationManifest File;
+#define storage_file_seek(f,o,t) ((o)==0)
+#define storage_file_read(f,m,s) (memcpy(m,f,s), (s))
+""" + section(FAP, "static bool flipper_application_process_manifest_section(", "// we can't use")
+    + r"""
+typedef struct { uint16_t width, height; uint8_t frame_count, frame_rate; } Icon;
+typedef Icon AssetIconInfo;
+typedef struct IconAnimation IconAnimation;
+typedef void (*IconAnimationCallback)(IconAnimation*, void*);
+typedef int FuriTimer;
+static Icon* replacement;
+static uint32_t delay;
+static AssetIconInfo asset_packs_icon_info(const Icon* original) {
+    return replacement ? *replacement : *original;
+}
+#define furi_assert assert
+#define furi_check assert
+#define furi_timer_alloc(...) NULL
+#define furi_timer_free(x) ((void)(x))
+#define furi_timer_start(t,n) ((void)(t), delay=(n), 0)
+#define furi_timer_stop(t) ((void)(t))
+#define furi_kernel_get_tick_frequency() 1000U
+#define FuriStatusOk 0
+void icon_animation_stop(IconAnimation*);
+#define malloc(n) calloc(1, n)
+""" + section(GUI + "icon_animation_i.h", "struct IconAnimation {", "/** Advance to next frame")
+    + (ROOT / (GUI + "icon_animation.c")).read_text(encoding="utf-8").split("#include <momentum/asset_packs_i.h>")[1]
+    + r"""
+int main(void) {
+    Loader l = {0};
+    loader_assets_progress(&l, 0, 0);
+    assert(updates == 0);
+    for(size_t i = 0; i <= 1000; i++) loader_assets_progress(&l, i, 1000);
+    assert(updates == 101 && titles == 1 && last == 1);
+    available = 5120; largest = 4112;
+    assert(loader_has_thread_memory(4096, NULL));
+    assert(!loader_has_thread_memory(4096, "argument"));
+    largest = 4000; available = 65000;
+    assert(!loader_has_thread_memory(4096, NULL));
+    assert(!loader_has_thread_memory(65532, NULL));
+    File file = {.stack_size = 1025, .flags = 3}, out = {0};
+    memset(file.name, 'x', sizeof(file.name));
+    assert(!flipper_application_process_manifest_section(&file, 0, sizeof(file), &out));
+    file.stack_size = 1024;
+    assert(flipper_application_process_manifest_section(&file, 0, sizeof(file), &out));
+    assert(out.name[31] == 0 && out.flags == 3);
+    assert(flipper_application_process_manifest_section(&file, 0, sizeof(FlipperApplicationManifestOfw), &out));
+    assert(out.flags == 0);
+    assert(!flipper_application_process_manifest_section(&file, 0, sizeof(file)+1, &out));
+    const Icon base = {24,24,2,5};
+    replacement = malloc(sizeof(Icon));
+    *replacement = (Icon){16,16,9,20};
+    IconAnimation* a = icon_animation_alloc(&base);
+    icon_animation_start(a);
+    assert(delay == 50 && icon_animation_get_width(a) == 16);
+    free(replacement);
+    replacement = NULL;
+    for(size_t i=0;i<8;i++) icon_animation_timer_callback(a);
+    assert(a->icon == &base && icon_animation_is_last_frame(a));
+    assert(icon_animation_get_width(a) == 24 && a->frame % base.frame_count < 2);
+    icon_animation_stop(a);
+    icon_animation_start(a);
+    assert(a->frame_count == 2 && delay == 200);
+    icon_animation_free(a);
+    puts("FAP memory, manifests, progress and animated icon pack reload passed");
+}
+""")

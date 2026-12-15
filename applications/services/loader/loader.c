@@ -2,6 +2,7 @@
 #include "loader_i.h"
 #include <applications.h>
 #include <storage/storage.h>
+#include <core/memmgr_heap.h>
 #include <furi_hal.h>
 #include <assets_icons.h>
 
@@ -525,6 +526,23 @@ static LoaderStatusError
     }
 }
 
+static void loader_assets_progress(void* context, size_t done, size_t total) {
+    Loader* loader = context;
+    if(!total) return;
+    if(!done) loading_set_text(loader->loading, "Loading\nassets");
+    // Files can be tiny. Only draw a new percentage when it changes.
+    if(!done || (100U * done / total != 100U * (done - 1) / total))
+        loading_set_progress(loader->loading, (float)done / total);
+}
+
+static bool loader_has_thread_memory(uint16_t stack, const char* args) {
+    // Check again after mapping. Total free RAM can mask a fragmented heap.
+    // Leave space for the thread object, names, launch arguments and queue.
+    const size_t arg_bytes = args ? strlen(args) + 1 : 0;
+    return memmgr_get_free_heap() >= stack + arg_bytes + 1024U &&
+           memmgr_heap_get_max_free_block() >= MAX((size_t)stack, arg_bytes) + 16U;
+}
+
 static LoaderMessageLoaderStatusResult loader_start_external_app(
     Loader* loader,
     Storage* storage,
@@ -547,14 +565,26 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
         FlipperApplicationPreloadStatus preload_res =
             flipper_application_preload_manifest(loader->app.fap, path);
         loader->app.unloaded_asset_packs = false;
-        if(preload_res != FlipperApplicationPreloadStatusInvalidFile &&
-           preload_res != FlipperApplicationPreloadStatusInvalidManifest) {
+        if(preload_res == FlipperApplicationPreloadStatusSuccess ||
+           preload_res == FlipperApplicationPreloadStatusApiTooOld ||
+           preload_res == FlipperApplicationPreloadStatusApiTooNew) {
             flags = flipper_application_get_manifest(loader->app.fap)->flags;
             if(flags & FlipperApplicationFlagUnloadAssetPacks) {
                 loader->app.unloaded_asset_packs = true;
                 asset_packs_free();
             }
+            const bool show_loading = !loader->loader_menu && !loader->deferred_loading;
+            if(show_loading) {
+                view_holder_set_view(loader->view_holder, loading_get_view(loader->loading));
+                view_holder_send_to_front(loader->view_holder);
+            }
+            flipper_application_set_assets_progress_callback(
+                loader->app.fap, loader_assets_progress, loader);
             preload_res = flipper_application_preload(loader->app.fap, path);
+            flipper_application_set_assets_progress_callback(loader->app.fap, NULL, NULL);
+            if(show_loading) view_holder_set_view(loader->view_holder, NULL);
+            loading_reset_progress(loader->loading);
+            loading_set_text(loader->loading, NULL);
         }
 
         bool api_mismatch = false;
@@ -623,6 +653,14 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
         if(flipper_application_is_plugin(loader->app.fap)) {
             result.value = loader_make_status_error(
                 LoaderStatusErrorInternal, error_message, "Plugin %s is not runnable", path);
+            break;
+        }
+
+        if(!loader_has_thread_memory(
+               flipper_application_get_manifest(loader->app.fap)->stack_size, args)) {
+            result.value = loader_make_status_error(
+                LoaderStatusErrorInternal, error_message, "Not enough memory for app stack");
+            result.error = LoaderStatusErrorOutOfMemory;
             break;
         }
 
@@ -770,7 +808,7 @@ static LoaderMessageLoaderStatusResult loader_do_start_by_name(
             LoaderStatusErrorUnknownApp, error_message, "Application \"%s\" not found", name);
     } while(false);
 
-    if(status.value == LoaderStatusOk) {
+    if(status.value == LoaderStatusOk && loader->app.thread) {
         loader->app.launch_path = furi_string_alloc_set_str(name);
     }
 
@@ -825,8 +863,10 @@ static bool loader_do_deferred_launch(Loader* loader, LoaderDeferredLaunchRecord
         const char* app_args = record->args;
         FURI_LOG_I(TAG, "Deferred launch: %s", app_name_str);
 
+        loader->deferred_loading = true;
         LoaderMessageLoaderStatusResult result =
             loader_do_start_by_name(loader, app_name_str, app_args, error_message);
+        loader->deferred_loading = false;
         if(result.value == LoaderStatusOk) {
             is_successful = true;
             break;

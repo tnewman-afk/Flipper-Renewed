@@ -8,7 +8,9 @@ IconAnimation* icon_animation_alloc(const Icon* icon) {
     furi_check(icon);
 
     IconAnimation* instance = malloc(sizeof(IconAnimation));
-    instance->icon = asset_packs_swap_icon(icon);
+    // A long-lived view may outlive any number of asset-pack reloads.
+    instance->icon = icon;
+    instance->frame_count = icon->frame_count;
     instance->timer =
         furi_timer_alloc(icon_animation_timer_callback, FuriTimerTypePeriodic, instance);
 
@@ -34,13 +36,9 @@ void icon_animation_set_update_callback(
     instance->callback_context = context;
 }
 
-const uint8_t* icon_animation_get_data(const IconAnimation* instance) {
-    return instance->icon->frames[instance->frame];
-}
-
 void icon_animation_next_frame(IconAnimation* instance) {
     furi_assert(instance);
-    instance->frame = (instance->frame + 1) % instance->icon->frame_count;
+    if(instance->frame_count) instance->frame = (instance->frame + 1) % instance->frame_count;
 }
 
 void icon_animation_timer_callback(void* context) {
@@ -59,25 +57,25 @@ void icon_animation_timer_callback(void* context) {
 uint8_t icon_animation_get_width(const IconAnimation* instance) {
     furi_check(instance);
 
-    return instance->icon->width;
+    return asset_packs_icon_info(instance->icon).width;
 }
 
 uint8_t icon_animation_get_height(const IconAnimation* instance) {
     furi_check(instance);
 
-    return instance->icon->height;
+    return asset_packs_icon_info(instance->icon).height;
 }
 
 void icon_animation_start(IconAnimation* instance) {
     furi_check(instance);
 
     if(!instance->animating) {
+        const AssetIconInfo info = asset_packs_icon_info(instance->icon);
+        if(!info.frame_rate || !info.frame_count) return;
+        instance->frame_count = info.frame_count;
         instance->animating = true;
-        furi_assert(instance->icon->frame_rate);
-        furi_check(
-            furi_timer_start(
-                instance->timer,
-                (furi_kernel_get_tick_frequency() / instance->icon->frame_rate)) == FuriStatusOk);
+        const uint32_t ticks = furi_kernel_get_tick_frequency() / info.frame_rate;
+        furi_check(furi_timer_start(instance->timer, MAX(ticks, 1U)) == FuriStatusOk);
     }
 }
 
@@ -94,5 +92,5 @@ void icon_animation_stop(IconAnimation* instance) {
 bool icon_animation_is_last_frame(const IconAnimation* instance) {
     furi_check(instance);
 
-    return instance->icon->frame_count - instance->frame <= 1;
+    return instance->frame_count - instance->frame <= 1;
 }

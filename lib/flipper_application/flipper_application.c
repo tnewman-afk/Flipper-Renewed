@@ -146,12 +146,16 @@ static bool flipper_application_process_manifest_section(
     bool result = storage_file_seek(file, offset, true) &&
                   storage_file_read(file, manifest, size) == size;
 
+    if(!result || manifest->stack_size % sizeof(uint32_t)) return false;
+    // The name in a full-width FAP header need not have a trailing NUL.
+    manifest->name[sizeof(manifest->name) - 1] = '\0';
+
     // Default flags when loading OFW manifests that don't include flags
-    if(result && size < sizeof(FlipperApplicationManifestEx)) {
+    if(size < sizeof(FlipperApplicationManifestEx)) {
         manifest->flags = FlipperApplicationFlagDefault;
     }
 
-    return result;
+    return true;
 }
 
 // we can't use const char* as context because we will lose the const qualifier

@@ -19,3 +19,13 @@ typedef struct {
 extern AssetPacks* asset_packs;
 
 const Icon* asset_packs_swap_icon(const Icon* requested);
+
+typedef struct {
+    uint16_t width;
+    uint16_t height;
+    uint8_t frame_count;
+    uint8_t frame_rate;
+    bool replaced;
+} AssetIconInfo;
+
+AssetIconInfo asset_packs_icon_info(const Icon* original);

@@ -149,7 +149,6 @@ void flipper_mount_callback(const void* message, void* context) {
         // from previous SD are kept for these settings
         momentum_settings_load();
 
-        // TODO: Could lock kernel on free to avoid GUI using assets while being free'd
         asset_packs_free();
         asset_packs_init();
     }

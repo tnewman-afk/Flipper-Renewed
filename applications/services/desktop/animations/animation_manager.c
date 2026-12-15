@@ -644,10 +644,9 @@ static void animation_manager_switch_to_one_shot_view(AnimationManager* animatio
 
     // Keep Momentum's icon override and public symbol. The two final frames live
     // in flash as a fallback when the full SD sequence is missing or unusable.
-    const Icon* icon = asset_packs_swap_icon(&A_Levelup_128x64);
-    if(icon == &A_Levelup_128x64 || icon->frame_count < 2 || !icon->frame_rate ||
-       icon->height > 64) {
-        icon = &A_Levelup_128x64;
+    const Icon* icon = &A_Levelup_128x64;
+    const AssetIconInfo info = asset_packs_icon_info(icon);
+    if(!info.replaced || info.frame_count < 2 || !info.frame_rate || info.height > 64) {
         StorageAnimation* levelup = animation_storage_load_external_animation("Levelup_128x64");
         if(levelup) {
             const Icon* full = &animation_storage_get_bubble_animation(levelup)->icon_animation;

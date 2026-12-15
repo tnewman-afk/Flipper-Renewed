@@ -6,6 +6,7 @@
 #include <core/dangerous_defines.h>
 #include <furi_hal.h>
 #include <gui/icon_i.h>
+#include <gui/gui_i.h>
 #include <core/memmgr_private.h>
 #include <toolbox/icon_data.h>
 #include <storage/storage.h>
@@ -28,6 +29,8 @@ static size_t bitmap_size(int32_t width, int32_t height) {
 #define U8G2_FONT_DATA_STRUCT_SIZE 23
 
 AssetPacks* asset_packs = NULL;
+static uint32_t pack_generation;
+static void destroy_pack(AssetPacks* pack);
 
 typedef struct {
     Icon icon;
@@ -41,8 +44,12 @@ typedef struct {
     int32_t frame_count;
 } FURI_PACKED AnimatedIconMetaFile;
 
-static void
-    load_icon_animated(const Icon* original, const char* name, FuriString* path, File* file) {
+static void load_icon_animated(
+    AssetPacks* next,
+    const Icon* original,
+    const char* name,
+    FuriString* path,
+    File* file) {
     const char* pack = momentum_settings.asset_pack;
     furi_string_printf(path, ICONS_FMT "/meta", pack, name);
     AnimatedIconMetaFile meta;
@@ -81,8 +88,7 @@ static void
     FURI_CONST_ASSIGN(swap->icon.frame_count, meta.frame_count);
     FURI_CONST_ASSIGN(swap->icon.frame_rate, meta.frame_rate);
     FURI_CONST_ASSIGN_PTR(swap->icon.frames, swap->frames);
-    IconSwapList_push_back(
-        asset_packs->icons, (IconSwap){.original = original, .replaced = &swap->icon});
+    IconSwapList_push_back(next->icons, (IconSwap){.original = original, .replaced = &swap->icon});
 }
 
 typedef struct {
@@ -96,8 +102,12 @@ typedef struct {
     int32_t height;
 } FURI_PACKED StaticIconBmxHeader;
 
-static void
-    load_icon_static(const Icon* original, const char* name, FuriString* path, File* file) {
+static void load_icon_static(
+    AssetPacks* next,
+    const Icon* original,
+    const char* name,
+    FuriString* path,
+    File* file) {
     furi_string_printf(path, ICONS_FMT ".bmx", momentum_settings.asset_pack, name);
     if(storage_file_open(file, furi_string_get_cstr(path), FSAM_READ, FSOM_OPEN_EXISTING)) {
         StaticIconBmxHeader header;
@@ -120,7 +130,7 @@ static void
             swap->frames[0] = swap->frame;
 
             IconSwapList_push_back(
-                asset_packs->icons,
+                next->icons,
                 (IconSwap){
                     .original = original,
                     .replaced = &swap->icon,
@@ -147,7 +157,8 @@ static void free_icon(const Icon* icon) {
     free(swap);
 }
 
-static void load_font(Font font, const char* name, FuriString* path, File* file) {
+static void
+    load_font(AssetPacks* next, Font font, const char* name, FuriString* path, File* file) {
     furi_string_printf(path, FONTS_FMT, momentum_settings.asset_pack, name);
     if(storage_file_open(file, furi_string_get_cstr(path), FSAM_READ, FSOM_OPEN_EXISTING)) {
         uint64_t size = storage_file_size(file);
@@ -155,14 +166,14 @@ static void load_font(Font font, const char* name, FuriString* path, File* file)
                             memmgr_try_alloc(size, PACK_RESERVE) :
                             NULL;
         if(swap && storage_file_read(file, swap, size) == size && swap[10] >= 2) {
-            asset_packs->fonts[font] = swap;
+            next->fonts[font] = swap;
             CanvasFontParameters* params = malloc(sizeof(CanvasFontParameters));
             // See lib/u8g2/u8g2_font.c
             params->leading_default = swap[10]; // max_char_height
             params->leading_min = params->leading_default - 2; // good enough
             params->height = MAX((int8_t)swap[15], 0); // ascent_para
             params->descender = MAX((int8_t)swap[16], 0); // descent_para
-            asset_packs->font_params[font] = params;
+            next->font_params[font] = params;
         } else {
             free(swap);
         }
@@ -170,11 +181,11 @@ static void load_font(Font font, const char* name, FuriString* path, File* file)
     storage_file_close(file);
 }
 
-static void free_font(Font font) {
-    free(asset_packs->fonts[font]);
-    asset_packs->fonts[font] = NULL;
-    free(asset_packs->font_params[font]);
-    asset_packs->font_params[font] = NULL;
+static void free_font(AssetPacks* next, Font font) {
+    free(next->fonts[font]);
+    next->fonts[font] = NULL;
+    free(next->font_params[font]);
+    next->font_params[font] = NULL;
 }
 
 static const char* font_names[] = {
@@ -186,6 +197,7 @@ static const char* font_names[] = {
 };
 
 void asset_packs_init(void) {
+    const uint32_t generation = pack_generation;
     if(asset_packs) return;
 
     const char* pack = momentum_settings.asset_pack;
@@ -196,8 +208,8 @@ void asset_packs_init(void) {
     FileInfo info;
     if(storage_common_stat(storage, furi_string_get_cstr(p), &info) == FSE_OK &&
        info.flags & FSF_DIRECTORY) {
-        asset_packs = malloc(sizeof(AssetPacks));
-        IconSwapList_init(asset_packs->icons);
+        AssetPacks* next = malloc(sizeof(AssetPacks));
+        IconSwapList_init(next->icons);
 
         File* f = storage_file_alloc(storage);
 
@@ -207,9 +219,9 @@ void asset_packs_init(void) {
             for(size_t i = 0; i < ICON_PATHS_COUNT; i++) {
                 if(memmgr_get_free_heap() <= PACK_RESERVE) break;
                 if(ICON_PATHS[i].icon->frame_count > 1) {
-                    load_icon_animated(ICON_PATHS[i].icon, ICON_PATHS[i].path, p, f);
+                    load_icon_animated(next, ICON_PATHS[i].icon, ICON_PATHS[i].path, p, f);
                 } else {
-                    load_icon_static(ICON_PATHS[i].icon, ICON_PATHS[i].path, p, f);
+                    load_icon_static(next, ICON_PATHS[i].icon, ICON_PATHS[i].path, p, f);
                 }
             }
         }
@@ -218,45 +230,90 @@ void asset_packs_init(void) {
         if(storage_common_stat(storage, furi_string_get_cstr(p), &info) == FSE_OK &&
            info.flags & FSF_DIRECTORY) {
             for(Font font = 0; font < FontTotalNumber; font++) {
-                load_font(font, font_names[font], p, f);
+                load_font(next, font, font_names[font], p, f);
             }
         }
 
         storage_file_free(f);
+
+        // Publish an immutable list only when complete. An intervening unload
+        // or SD change invalidates the in-flight read.
+        const int32_t lock = furi_kernel_lock();
+        if(!asset_packs && generation == pack_generation) {
+            asset_packs = next;
+            next = NULL;
+        }
+        furi_kernel_restore_lock(lock);
+        if(next) destroy_pack(next);
     }
     furi_string_free(p);
     furi_record_close(RECORD_STORAGE);
 }
 
-void asset_packs_free(void) {
-    if(!asset_packs) return;
-
+static void destroy_pack(AssetPacks* next) {
     for
-        M_EACH(icon_swap, asset_packs->icons, IconSwapList_t) {
+        M_EACH(icon_swap, next->icons, IconSwapList_t) {
             free_icon(icon_swap->replaced);
         }
-    IconSwapList_clear(asset_packs->icons);
+    IconSwapList_clear(next->icons);
 
     for(Font font = 0; font < FontTotalNumber; font++) {
-        if(asset_packs->fonts[font] != NULL) {
-            free_font(font);
+        if(next->fonts[font] != NULL) {
+            free_font(next, font);
         }
     }
 
-    free(asset_packs);
+    free(next);
+}
+
+void asset_packs_free(void) {
+    // Drain the current paint before detaching its icons and cached u8g2 font.
+    // Never hold the GUI lock during storage I/O or while freeing the list.
+    if(!asset_packs) {
+        ++pack_generation;
+        return;
+    }
+    Gui* gui = furi_record_exists(RECORD_GUI) ? furi_record_open(RECORD_GUI) : NULL;
+    if(gui) gui_lock(gui);
+    ++pack_generation;
+    AssetPacks* previous = asset_packs;
     asset_packs = NULL;
+    if(gui) {
+        if(previous) canvas_set_font(gui->canvas, FontSecondary);
+        gui_unlock(gui);
+        furi_record_close(RECORD_GUI);
+    }
+    if(previous) destroy_pack(previous);
 }
 
 const Icon* asset_packs_swap_icon(const Icon* requested) {
-    if(!asset_packs) return requested;
+    AssetPacks* current = asset_packs;
+    if(!current) return requested;
     if((uint32_t)requested < FLASH_BASE || (uint32_t)requested > (FLASH_BASE + FLASH_SIZE)) {
         return requested;
     }
     for
-        M_EACH(icon_swap, asset_packs->icons, IconSwapList_t) {
+        M_EACH(icon_swap, current->icons, IconSwapList_t) {
             if(icon_swap->original == requested) {
                 return icon_swap->replaced;
             }
         }
     return requested;
+}
+
+AssetIconInfo asset_packs_icon_info(const Icon* original) {
+    // Callers outside a GUI paint may only keep scalar properties. There is no
+    // allocation or I/O in the lookup. The pack can disappear after this copy.
+    const bool has_pack = asset_packs != NULL;
+    const int32_t lock = has_pack ? furi_kernel_lock() : 0;
+    const Icon* icon = has_pack ? asset_packs_swap_icon(original) : original;
+    AssetIconInfo info = {
+        .width = icon->width,
+        .height = icon->height,
+        .frame_count = icon->frame_count,
+        .frame_rate = icon->frame_rate,
+        .replaced = icon != original,
+    };
+    if(has_pack) furi_kernel_restore_lock(lock);
+    return info;
 }
