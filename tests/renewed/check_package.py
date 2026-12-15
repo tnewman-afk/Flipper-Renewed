@@ -4,6 +4,7 @@ from hashlib import md5, sha256
 from io import BytesIO
 from pathlib import Path
 from struct import unpack_from
+import re
 import tarfile
 import zlib
 
@@ -66,6 +67,21 @@ def verify_app(name, data):
 
     _, _, _, _, start, length, *_ = section(names_index)
     names = data[start:start+length]
+    if name == "apps/Sub-GHz/subghz.fap":
+        # A matching API version does not guarantee that every import is exported.
+        root = Path(__file__).resolve().parents[2]
+        table_path = root / "build/f7-firmware-C/assets/compiled/firmware_api_table.h"
+        exports = set(re.findall(r"API_(?:METHOD|VARIABLE)\((\w+),", table_path.read_text()))
+        symbols, = [section(i) for i in range(count) if section(i)[1] == 2]
+        strings = section(symbols[6])
+        pool = data[strings[4]:strings[4]+strings[5]]
+        imports = set()
+        for offset in range(symbols[4], symbols[4]+symbols[5], symbols[9]):
+            index, _, _, _, _, target = unpack_from("<IIIBBH", data, offset)
+            if not target and index:
+                imports.add(pool[index:].split(b"\0", 1)[0].decode())
+        require(imports and imports <= exports, f"Missing Sub-GHz imports {sorted(imports - exports)}")
+        print(f"All {len(imports)} Sub-GHz imports resolved.")
     for i in range(count):
         key, _, _, _, start, length, *_ = section(i)
         if names.startswith(b".fapmeta\0", key):

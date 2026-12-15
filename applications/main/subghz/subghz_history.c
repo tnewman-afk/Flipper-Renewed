@@ -287,11 +287,8 @@ void subghz_history_get_time_item_menu(SubGhzHistory* instance, FuriString* outp
  * on its info screen. The list has to agree, or the same remote reads as two different things
  * depending on where you look. Everything here is read from the serialized signal except the
  * SLH maker, which is resolved from the keystore and deliberately not written to the file. */
-static void subghz_history_name_variant(
-    FuriString* name,
-    FlipperFormat* fff,
-    SubGhzProtocolDecoderBase* decoder_base,
-    FuriString* scratch) {
+static void
+    subghz_history_name_variant(FuriString* name, FlipperFormat* fff, FuriString* scratch) {
     const char* protocol = furi_string_get_cstr(name);
     uint32_t bits = 0;
 
@@ -309,18 +306,24 @@ static void subghz_history_name_variant(
                 furi_string_printf(name, "KL %s", furi_string_get_cstr(scratch));
             }
         }
-    } else if(!strcmp(protocol, SUBGHZ_PROTOCOL_FAAC_SLH_NAME)) {
-        furi_string_set_str(name, subghz_protocol_decoder_faac_slh_get_variant_name(decoder_base));
     } else if(!strcmp(protocol, SUBGHZ_PROTOCOL_CAME_NAME)) {
-        furi_string_set_str(name, subghz_protocol_came_get_variant_name((uint16_t)bits));
+        // These display helpers are private to the firmware in API 88.38.
+        if(bits == 25 || bits == 42) {
+            furi_string_set_str(name, "Prastel");
+        } else if(bits == 18) {
+            furi_string_set_str(name, "Airforce");
+        }
     } else if(!strcmp(protocol, SUBGHZ_PROTOCOL_NICE_FLOR_S_NAME)) {
         uint8_t ic[2] = {0};
         uint32_t no_ic = 0;
         const bool o_code =
             (flipper_format_rewind(fff) && flipper_format_read_hex(fff, "IC", ic, sizeof(ic))) ||
             (flipper_format_rewind(fff) && flipper_format_read_uint32(fff, "No_IC", &no_ic, 1));
-        furi_string_set_str(
-            name, subghz_protocol_nice_flor_s_get_variant_name((uint16_t)bits, o_code));
+        if(o_code) {
+            furi_string_set_str(name, "Nice O-Code");
+        } else if(bits == 72) {
+            furi_string_set_str(name, "Nice One");
+        }
     }
 }
 
@@ -366,13 +369,25 @@ static bool subghz_history_all_zeros(const char* s, size_t len) {
 static bool subghz_history_format_dynamic_item(
     SubGhzProtocolDecoderBase* decoder_base,
     FuriString* scratch,
-    const char* display_name,
+    FuriString* name,
     FuriString* out_item) {
     furi_string_reset(scratch);
     if(!subghz_protocol_decoder_base_get_string(decoder_base, scratch)) return false;
     subghz_custom_btns_reset();
 
     const char* text = furi_string_get_cstr(scratch);
+    // Reuse the existing detail line "<maker> <digits>bit" for the SLH label.
+    if(!strcmp(decoder_base->protocol->name, SUBGHZ_PROTOCOL_FAAC_SLH_NAME)) {
+        const char* end = strchr(text, '\r');
+        if(end && end - text > 5 && !strncmp(end - 3, "bit", 3)) {
+            const char* digits = end - 3;
+            while(digits > text && digits[-1] >= '0' && digits[-1] <= '9')
+                digits--;
+            if(digits < end - 3 && digits > text + 1 && digits[-1] == ' ')
+                furi_string_printf(name, "%.*s", (int)(digits - text - 1), text);
+        }
+    }
+    const char* display_name = furi_string_get_cstr(name);
     const char* id = NULL;
     size_t id_len = 0;
     bool from_fix = false;
@@ -525,13 +540,11 @@ bool subghz_history_add_to_history(
         for(uint8_t i = 0; i < sizeof(uint64_t); i++) {
             data = (data << 8) | key_data[i];
         }
-        subghz_history_name_variant(
-            instance->tmp_string, item->flipper_string, decoder_base, text);
+        subghz_history_name_variant(instance->tmp_string, item->flipper_string, text);
         const bool show_sn = (item->type == SubGhzProtocolTypeDynamic) ||
                              !strcmp(decoder_base->protocol->name, SUBGHZ_PROTOCOL_CAME_TWEE_NAME);
-        if(show_sn &&
-           subghz_history_format_dynamic_item(
-               decoder_base, text, furi_string_get_cstr(instance->tmp_string), item->item_str)) {
+        if(show_sn && subghz_history_format_dynamic_item(
+                          decoder_base, text, instance->tmp_string, item->item_str)) {
             // Formatted as protocol name + Sn[/Btn]
         } else if(data != 0) {
             if(!(uint32_t)(data >> 32)) {
