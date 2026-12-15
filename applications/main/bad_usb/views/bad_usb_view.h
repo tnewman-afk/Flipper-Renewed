@@ -25,4 +25,7 @@ void bad_usb_view_set_state(BadUsb* bad_usb, BadUsbState* st);
 
 void bad_usb_view_set_interface(BadUsb* bad_usb, BadUsbHidInterface interface);
 
+/** BLE: the profile in use and the device linked to it (NULL while none is) */
+void bad_usb_view_set_ble_target(BadUsb* bad_usb, uint8_t profile, const char* device);
+
 bool bad_usb_view_is_idle_state(BadUsb* bad_usb);

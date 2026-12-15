@@ -26,6 +26,8 @@ typedef struct {
     uint8_t mfg_data_len;
     uint8_t mfg_data[23];
     char* adv_name;
+    uint8_t peer_address[GAP_MAC_ADDR_SIZE];
+    uint8_t peer_address_type;
 } GapSvc;
 
 typedef struct {
@@ -191,6 +193,8 @@ BleEventFlowStatus ble_event_app_notification(void* pckt) {
             // Update connection status and handle
             gap->state = GapStateConnected;
             gap->service.connection_handle = event->Connection_Handle;
+            memcpy(gap->service.peer_address, event->Peer_Address, GAP_MAC_ADDR_SIZE);
+            gap->service.peer_address_type = event->Peer_Address_Type;
 
             gap_verify_connection_parameters(gap);
             if(gap->config->pairing_method != GapPairingNone) {
@@ -591,6 +595,26 @@ bool gap_init(
     gap->context = context;
 
     return true;
+}
+
+bool gap_get_peer(GapPeer* peer) {
+    furi_check(peer);
+    if(!gap) return false;
+    furi_check(furi_mutex_acquire(gap->state_mutex, FuriWaitForever) == FuriStatusOk);
+    const bool connected = gap->state == GapStateConnected;
+    memcpy(peer->address, gap->service.peer_address, GAP_MAC_ADDR_SIZE);
+    peer->address_type = gap->service.peer_address_type;
+    furi_check(furi_mutex_release(gap->state_mutex) == FuriStatusOk);
+    peer->resolved = false;
+
+    // Phones and Macs connect from addresses that change; a bonded one resolves to the same identity
+    uint8_t identity[GAP_MAC_ADDR_SIZE];
+    if(connected && peer->address_type == 1 && (peer->address[5] >> 6) == 0b01 &&
+       aci_gap_resolve_private_addr(peer->address, identity) == BLE_STATUS_SUCCESS) {
+        memcpy(peer->address, identity, GAP_MAC_ADDR_SIZE);
+        peer->resolved = true;
+    }
+    return connected;
 }
 
 GapState gap_get_state(void) {

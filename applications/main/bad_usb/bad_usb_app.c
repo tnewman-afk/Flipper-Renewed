@@ -182,6 +182,47 @@ void bad_usb_set_interface(BadUsbApp* app, BadUsbHidInterface interface) {
     bad_usb_view_set_interface(app->bad_usb_view, interface);
 }
 
+bool bad_bt_app_take_connection(BadUsbApp* app) {
+    uint8_t profile;
+    uint8_t address[BAD_BT_DEVICE_ADDR_SIZE];
+    if(!bad_bt_devices_take_connection(&profile, address)) return false;
+    app->connected_device =
+        bad_bt_devices_seen(&app->devices, profile, address, furi_hal_rtc_get_timestamp());
+    bad_bt_devices_save(&app->devices);
+    return true;
+}
+
+void bad_bt_app_check_identity(BadUsbApp* app, const uint8_t previous_mac[GAP_MAC_ADDR_SIZE]) {
+    if(!memcmp(previous_mac, app->script_hid_cfg.ble.mac, GAP_MAC_ADDR_SIZE)) return;
+    bad_bt_devices_forget_profile(&app->devices, app->ble_profile);
+    bad_bt_devices_save(&app->devices);
+    app->connected_device = -1;
+}
+
+const char* bad_bt_app_profile_label(BadUsbApp* app, uint8_t profile) {
+    // The profile in use may have unsaved edits in the script config
+    if(profile == app->ble_profile) return app->script_hid_cfg.ble.name;
+    return app->ble_profiles[profile].name;
+}
+
+void bad_bt_app_update_devices_view(BadUsbApp* app) {
+    char labels[BAD_BT_PROFILE_COUNT][BAD_BT_PROFILE_LABEL_LEN];
+    for(uint8_t i = 0; i < BAD_BT_PROFILE_COUNT; i++) {
+        BadUsbHidConfig cfg = {.ble = app->ble_profiles[i], .ble_profile = i};
+        if(i == app->ble_profile) cfg.ble = app->script_hid_cfg.ble;
+        // Profiles never opened have no name yet: show the one they will advertise
+        bad_usb_hid_get_interface(BadUsbHidInterfaceBle)->adjust_config(&cfg);
+        strlcpy(labels[i], cfg.ble.name, sizeof(labels[i]));
+    }
+    bad_bt_devices_view_update(
+        app->devices_view,
+        &app->devices,
+        labels,
+        app->ble_profile,
+        app->connected_device,
+        furi_hal_rtc_get_timestamp());
+}
+
 void bad_usb_app_show_loading_popup(BadUsbApp* app, bool show) {
     if(show) {
         // Raise timer priority so that animations can play
@@ -206,6 +247,8 @@ BadUsbApp* bad_usb_app_alloc(char* arg) {
 
     bad_usb_load_settings(app);
     bad_usb_profiles_load(app);
+    bad_bt_devices_load(&app->devices);
+    app->connected_device = -1;
 
     app->gui = furi_record_open(RECORD_GUI);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
@@ -252,6 +295,16 @@ BadUsbApp* bad_usb_app_alloc(char* arg) {
     app->loading = loading_alloc();
     view_dispatcher_add_view(
         app->view_dispatcher, BadUsbAppViewLoading, loading_get_view(app->loading));
+
+    app->devices_view = bad_bt_devices_view_alloc();
+    view_dispatcher_add_view(
+        app->view_dispatcher,
+        BadUsbAppViewDevices,
+        bad_bt_devices_view_get_view(app->devices_view));
+
+    app->submenu = submenu_alloc();
+    view_dispatcher_add_view(
+        app->view_dispatcher, BadUsbAppViewSubmenu, submenu_get_view(app->submenu));
 
     view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
 
@@ -301,6 +354,12 @@ void bad_usb_app_free(BadUsbApp* app) {
     // Loading
     view_dispatcher_remove_view(app->view_dispatcher, BadUsbAppViewLoading);
     loading_free(app->loading);
+
+    // Devices
+    view_dispatcher_remove_view(app->view_dispatcher, BadUsbAppViewDevices);
+    bad_bt_devices_view_free(app->devices_view);
+    view_dispatcher_remove_view(app->view_dispatcher, BadUsbAppViewSubmenu);
+    submenu_free(app->submenu);
 
     // View dispatcher
     view_dispatcher_free(app->view_dispatcher);

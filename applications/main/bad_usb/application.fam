@@ -1,8 +1,9 @@
 App(
     appid="bad_kb",
-    # Still called Bad KB for historic reasons
+    # BadBT in Flipper Renewed; the app id and file name stay bad_kb so menus, keybinds and
+    # saved paths keep working. The loader still starts it as "Bad KB" and "Bad USB".
     # Code was renamed back to Bad USB for easier update merging
-    name="Bad KB",
+    name="BadBT",
     apptype=FlipperAppType.MENUEXTERNAL,
     entry_point="bad_usb_app",
     stack_size=2 * 1024,

@@ -92,11 +92,27 @@ typedef struct {
     uint8_t irk[GAP_KEY_SIZE];
 } GapRootSecurityKeys;
 
+typedef struct {
+    uint8_t address[GAP_MAC_ADDR_SIZE]; /**< Least significant byte first, as on air */
+    uint8_t address_type; /**< 0 public, 1 random */
+    bool resolved; /**< A private address was resolved to the bonded device's identity */
+} GapPeer;
+
 bool gap_init(
     GapConfig* config,
     const GapRootSecurityKeys* root_keys,
     GapEventCallback on_event_cb,
     void* context);
+
+/** Device on the current connection
+ *
+ * A bonded device that connects from a resolvable private address is reported by its
+ * identity address, so the same phone or computer reads the same every time.
+ *
+ * @param      peer  filled in when connected
+ * @return     false when nothing is connected
+ */
+bool gap_get_peer(GapPeer* peer);
 
 void gap_start_advertising(void);
 

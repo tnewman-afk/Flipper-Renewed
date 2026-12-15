@@ -1,6 +1,7 @@
 #include "bad_usb_hid.h"
 #include "ble_hid_ext_profile.h"
 #include "bad_usb_profiles.h"
+#include "bad_bt_devices.h"
 #include <bt/bt_service/bt.h>
 #include <bt/bt_service/bt_i.h>
 #include <storage/storage.h>
@@ -120,12 +121,15 @@ typedef struct {
     HidStateCallback state_callback;
     void* callback_context;
     bool is_connected;
+    uint8_t ble_profile;
 } BleHidInstance;
 
 static void hid_ble_connection_status_callback(BtStatus status, void* context) {
     furi_assert(context);
     BleHidInstance* ble_hid = context;
     ble_hid->is_connected = (status == BtStatusConnected);
+    // Remember which computer or phone this profile is talking to
+    if(ble_hid->is_connected) bad_bt_devices_note_connection(ble_hid->ble_profile);
     if(ble_hid->state_callback) {
         ble_hid->state_callback(ble_hid->is_connected, ble_hid->callback_context);
     }
@@ -149,7 +153,7 @@ void hid_ble_adjust_config(BadUsbHidConfig* hid_cfg) {
 
     if(hid_cfg->ble.name[0] == '\0') {
         // Derive badusb name from Flipper name
-        const char* badusb_device_name_prefix = "BadKB";
+        const char* badusb_device_name_prefix = "BadBT";
         if(hid_cfg->ble_profile) {
             snprintf(
                 hid_cfg->ble.name,
@@ -175,6 +179,7 @@ void hid_ble_adjust_config(BadUsbHidConfig* hid_cfg) {
 
 void* hid_ble_init(BadUsbHidConfig* hid_cfg) {
     BleHidInstance* ble_hid = calloc(1, sizeof(BleHidInstance));
+    ble_hid->ble_profile = hid_cfg->ble_profile;
     ble_hid->bt = furi_record_open(RECORD_BT);
     ble_hid->bt->suppress_pin_screen = true;
     bt_disconnect(ble_hid->bt);

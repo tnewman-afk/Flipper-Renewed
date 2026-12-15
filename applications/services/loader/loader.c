@@ -770,9 +770,9 @@ static LoaderMessageLoaderStatusResult loader_do_start_by_name(
         event.type = LoaderEventTypeApplicationBeforeLoad;
         furi_pubsub_publish(loader->pubsub, &event);
 
-        // Translate app names (mainly for RPC)
-        if(!strncmp(name, "Bad USB", strlen("Bad USB"))) {
-            name = "Bad KB";
+        // Translate app names (mainly for RPC), and BadBT's earlier name Bad KB
+        if(!strncmp(name, "Bad USB", strlen("Bad USB")) || !strcmp(name, "Bad KB")) {
+            name = "BadBT";
         }
 
         // check internal apps

@@ -2,7 +2,10 @@
 
 static void bad_usb_scene_done_popup_callback(void* context) {
     BadUsbApp* bad_usb = context;
-    scene_manager_search_and_switch_to_previous_scene(bad_usb->scene_manager, BadUsbSceneConfig);
+    // Back to wherever the change started: Config, or the Devices list
+    if(!scene_manager_search_and_switch_to_previous_scene(bad_usb->scene_manager, BadUsbSceneConfig)) {
+        scene_manager_search_and_switch_to_previous_scene(bad_usb->scene_manager, BadUsbSceneDevices);
+    }
 }
 
 void bad_usb_scene_done_on_enter(void* context) {

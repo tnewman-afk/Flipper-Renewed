@@ -21,7 +21,14 @@ typedef struct {
     uint8_t anim_frame;
     BadUsbHidInterface interface;
     Bt* bt;
+    uint8_t ble_profile;
+    char ble_device[MAX_NAME_LEN];
 } BadUsbModel;
+
+static bool bad_usb_view_state_idle(BadUsbWorkerState state) {
+    return state == BadUsbStateIdle || state == BadUsbStateDone ||
+           state == BadUsbStateNotConnected;
+}
 
 static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
     BadUsbModel* model = _model;
@@ -36,15 +43,25 @@ static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
     } else {
         furi_string_printf(disp_str, "(%s)", model->layout);
     }
+    const bool ble_idle =
+        model->interface == BadUsbHidInterfaceBle && bad_usb_view_state_idle(model->state.state);
     if(model->interface == BadUsbHidInterfaceBle && model->bt->pin_code) {
         furi_string_cat_printf(disp_str, "  PIN: %ld", model->bt->pin_code);
+    } else if(ble_idle) {
+        // Which profile is up and who it is talking to; Down lists every device
+        if(model->ble_device[0]) {
+            furi_string_printf(disp_str, "P%u > %s", model->ble_profile + 1, model->ble_device);
+        } else {
+            furi_string_cat_printf(disp_str, "  P%u", model->ble_profile + 1);
+        }
     } else {
         uint32_t e = model->state.elapsed;
         furi_string_cat_printf(disp_str, "  %02lu:%02lu.%ld", e / 60 / 1000, e / 1000, e % 1000);
     }
-    elements_string_fit_width(canvas, disp_str, 128 - 2);
+    elements_string_fit_width(canvas, disp_str, ble_idle ? 128 - 12 : 128 - 2);
     canvas_draw_str(
         canvas, 2, 8 + canvas_current_font_height(canvas), furi_string_get_cstr(disp_str));
+    if(ble_idle) canvas_draw_icon(canvas, 120, 13, &I_ButtonDown_7x4);
 
     furi_string_reset(disp_str);
 
@@ -184,7 +201,11 @@ static bool bad_usb_input_callback(InputEvent* event, void* context) {
     bool consumed = false;
 
     if(event->type == InputTypeShort) {
-        if(event->key == InputKeyLeft) {
+        if(event->key == InputKeyDown) {
+            consumed = true;
+            furi_assert(bad_usb->callback);
+            bad_usb->callback(event->key, bad_usb->context);
+        } else if(event->key == InputKeyLeft) {
             consumed = true;
             furi_assert(bad_usb->callback);
             bad_usb->callback(event->key, bad_usb->context);
@@ -287,6 +308,17 @@ void bad_usb_view_set_state(BadUsb* bad_usb, BadUsbState* st) {
             if(model->state.state == BadUsbStatePaused) {
                 model->pause_wait = false;
             }
+        },
+        true);
+}
+
+void bad_usb_view_set_ble_target(BadUsb* bad_usb, uint8_t profile, const char* device) {
+    with_view_model(
+        bad_usb->view,
+        BadUsbModel * model,
+        {
+            model->ble_profile = profile;
+            strlcpy(model->ble_device, device ? device : "", MAX_NAME_LEN);
         },
         true);
 }

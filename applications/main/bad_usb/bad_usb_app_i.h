@@ -5,6 +5,8 @@
 #include "helpers/ducky_script.h"
 #include "helpers/bad_usb_hid.h"
 #include "helpers/bad_usb_profiles.h"
+#include "helpers/bad_bt_devices.h"
+#include "views/bad_bt_devices_view.h"
 
 #include <gui/gui.h>
 #include <assets_icons.h>
@@ -13,6 +15,7 @@
 #include <dialogs/dialogs.h>
 #include <notification/notification_messages.h>
 #include <gui/modules/variable_item_list.h>
+#include <gui/modules/submenu.h>
 #include <gui/modules/text_input.h>
 #include <gui/modules/byte_input.h>
 #include <gui/modules/loading.h>
@@ -59,7 +62,18 @@ struct BadUsbApp {
     BleProfileHidExtParams ble_profiles[BAD_USB_BLE_PROFILE_COUNT];
     BadUsbHidConfig user_hid_cfg;
     BadUsbHidConfig script_hid_cfg;
+
+    // BadBT: devices each profile has connected to
+    BadBtDevices devices;
+    int connected_device; // index into devices, -1 while nothing is linked
+    BadBtDevicesView* devices_view;
+    Submenu* submenu;
+    char device_name_buf[BAD_BT_DEVICE_NAME_LEN];
+    uint8_t options_profile;
+    int options_device;
 };
+
+_Static_assert(BAD_BT_PROFILE_COUNT == BAD_USB_BLE_PROFILE_COUNT, "Profile counts differ");
 
 typedef enum {
     BadUsbAppViewWidget,
@@ -69,8 +83,23 @@ typedef enum {
     BadUsbAppViewByteInput,
     BadUsbAppViewTextInput,
     BadUsbAppViewLoading,
+    BadUsbAppViewDevices,
+    BadUsbAppViewSubmenu,
 } BadUsbAppView;
 
 void bad_usb_set_interface(BadUsbApp* app, BadUsbHidInterface interface);
+
+/** Record a connection the Bluetooth thread reported, if any; true when the list changed */
+bool bad_bt_app_take_connection(BadUsbApp* app);
+
+/** Show the Devices list with the current profiles and connection */
+void bad_bt_app_update_devices_view(BadUsbApp* app);
+
+/** Name shown for a profile: its Bluetooth name */
+const char* bad_bt_app_profile_label(BadUsbApp* app, uint8_t profile);
+
+/** After editing the profile in use: a new MAC address is a new identity that its devices
+ *  no longer recognise, so they leave the list */
+void bad_bt_app_check_identity(BadUsbApp* app, const uint8_t previous_mac[GAP_MAC_ADDR_SIZE]);
 
 void bad_usb_app_show_loading_popup(BadUsbApp* app, bool show);

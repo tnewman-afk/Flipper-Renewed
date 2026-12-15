@@ -7,6 +7,7 @@ enum ConfigIndex {
 
 enum ConfigIndexBle {
     ConfigIndexBleProfile = ConfigIndexConnection + 1,
+    ConfigIndexBleDevices,
     ConfigIndexBlePersistPairing,
     ConfigIndexBlePairingMode,
     ConfigIndexBleSetDeviceName,
@@ -102,6 +103,9 @@ static void draw_menu(BadUsbApp* bad_usb) {
         static const char* const names[] = {"1", "2", "3", "4", "5"};
         variable_item_set_current_value_text(item, names[bad_usb->ble_profile]);
 
+        item = variable_item_list_add(var_item_list, "Paired Devices", 0, NULL, NULL);
+        variable_item_set_current_value_text(item, ">");
+
         item = variable_item_list_add(
             var_item_list,
             "Persist Pairing",
@@ -178,11 +182,16 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
             break;
         }
         if(bad_usb->interface == BadUsbHidInterfaceBle) {
+            uint8_t previous_mac[GAP_MAC_ADDR_SIZE];
             switch(event.event) {
             case ConfigIndexBleProfile:
                 draw_menu(bad_usb);
                 variable_item_list_set_selected_item(
                     bad_usb->var_item_list, ConfigIndexBleProfile);
+                break;
+            case ConfigIndexBleDevices:
+                scene_manager_set_scene_state(bad_usb->scene_manager, BadUsbSceneDevices, 0);
+                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDevices);
                 break;
             case ConfigIndexBleSetDeviceName:
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleName);
@@ -191,6 +200,7 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleMac);
                 break;
             case ConfigIndexBleRandomizeMacAddress:
+                memcpy(previous_mac, bad_usb->script_hid_cfg.ble.mac, sizeof(previous_mac));
                 // Apply to current script config
                 furi_hal_random_fill_buf(
                     bad_usb->script_hid_cfg.ble.mac, sizeof(bad_usb->script_hid_cfg.ble.mac));
@@ -202,9 +212,11 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
                     bad_usb->user_hid_cfg.ble.mac,
                     bad_usb->script_hid_cfg.ble.mac,
                     sizeof(bad_usb->user_hid_cfg.ble.mac));
+                bad_bt_app_check_identity(bad_usb, previous_mac);
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDone);
                 break;
             case ConfigIndexBleRestoreDefaults:
+                memcpy(previous_mac, bad_usb->script_hid_cfg.ble.mac, sizeof(previous_mac));
                 // Apply to current script config
                 bad_usb->script_hid_cfg.ble.name[0] = '\0';
                 memset(
@@ -217,6 +229,7 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
                     &bad_usb->user_hid_cfg.ble,
                     &bad_usb->script_hid_cfg.ble,
                     sizeof(bad_usb->user_hid_cfg.ble));
+                bad_bt_app_check_identity(bad_usb, previous_mac);
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDone);
                 break;
             case ConfigIndexBleRemovePairing:

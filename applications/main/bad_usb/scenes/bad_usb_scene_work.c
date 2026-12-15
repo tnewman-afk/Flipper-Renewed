@@ -10,12 +10,29 @@ void bad_usb_scene_work_button_callback(InputKey key, void* context) {
     view_dispatcher_send_custom_event(app->view_dispatcher, key);
 }
 
+static void bad_usb_scene_work_update_target(BadUsbApp* app) {
+    const char* device = app->connected_device >= 0 ?
+                             app->devices.devices[app->connected_device].name :
+                             NULL;
+    bad_usb_view_set_ble_target(app->bad_usb_view, app->ble_profile, device);
+}
+
 bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {
     BadUsbApp* app = context;
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
-        if(event.event == InputKeyLeft) {
+        if(event.event == InputKeyDown) {
+            // Every paired device, and the profile each one needs
+            if(app->interface == BadUsbHidInterfaceBle &&
+               bad_usb_view_is_idle_state(app->bad_usb_view)) {
+                bad_usb_script_close(app->bad_usb_script);
+                app->bad_usb_script = NULL;
+                scene_manager_set_scene_state(app->scene_manager, BadUsbSceneDevices, 0);
+                scene_manager_next_scene(app->scene_manager, BadUsbSceneDevices);
+            }
+            consumed = true;
+        } else if(event.event == InputKeyLeft) {
             if(bad_usb_view_is_idle_state(app->bad_usb_view)) {
                 bad_usb_script_close(app->bad_usb_script);
                 app->bad_usb_script = NULL;
@@ -46,8 +63,12 @@ bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {
             consumed = true;
         }
     } else if(event.type == SceneManagerEventTypeTick) {
-        bad_usb_view_set_state(app->bad_usb_view, bad_usb_script_get_state(app->bad_usb_script));
+        BadUsbState* state = bad_usb_script_get_state(app->bad_usb_script);
+        bad_usb_view_set_state(app->bad_usb_view, state);
         bad_usb_view_set_interface(app->bad_usb_view, app->interface);
+        if(state->state == BadUsbStateNotConnected) app->connected_device = -1;
+        bad_bt_app_take_connection(app);
+        bad_usb_scene_work_update_target(app);
     }
     return consumed;
 }
@@ -87,6 +108,7 @@ void bad_usb_scene_work_on_enter(void* context) {
     furi_string_free(layout);
 
     bad_usb_view_set_state(app->bad_usb_view, bad_usb_script_get_state(app->bad_usb_script));
+    bad_usb_scene_work_update_target(app);
 
     bad_usb_view_set_button_callback(app->bad_usb_view, bad_usb_scene_work_button_callback, app);
     view_dispatcher_switch_to_view(app->view_dispatcher, BadUsbAppViewWork);

@@ -478,9 +478,11 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
                     furi_string_set(line, "Renewed");
                 }
             }
-            // Menus saved by Momentum name the settings app "Momentum"
+            // Menus saved by Momentum name the settings app "Momentum", and BadBT "Bad KB"
             if(furi_string_equal(line, "Momentum")) {
                 furi_string_set(line, "Renewed");
+            } else if(furi_string_equal(line, "Bad KB")) {
+                furi_string_set(line, "BadBT");
             }
             loader_menu_find_add_app(app, storage, line);
         }

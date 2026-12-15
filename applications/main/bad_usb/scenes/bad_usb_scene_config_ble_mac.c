@@ -46,6 +46,8 @@ bool bad_usb_scene_config_ble_mac_on_event(void* context, SceneManagerEvent even
         consumed = true;
         if(event.event == ByteInputResultOk) {
             const BadUsbHidApi* hid = bad_usb_hid_get_interface(bad_usb->interface);
+            uint8_t previous_mac[GAP_MAC_ADDR_SIZE];
+            memcpy(previous_mac, bad_usb->script_hid_cfg.ble.mac, sizeof(previous_mac));
             reverse_mac_addr(bad_usb->ble_mac_buf);
             // Apply to current script config
             memcpy(
@@ -58,6 +60,7 @@ bool bad_usb_scene_config_ble_mac_on_event(void* context, SceneManagerEvent even
                 bad_usb->user_hid_cfg.ble.mac,
                 bad_usb->ble_mac_buf,
                 sizeof(bad_usb->user_hid_cfg.ble.mac));
+            bad_bt_app_check_identity(bad_usb, previous_mac);
         }
         scene_manager_previous_scene(bad_usb->scene_manager);
     }

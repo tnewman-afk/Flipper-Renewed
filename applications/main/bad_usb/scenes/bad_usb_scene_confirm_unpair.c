@@ -37,6 +37,10 @@ bool bad_usb_scene_confirm_unpair_on_event(void* context, SceneManagerEvent even
         consumed = true;
         if(event.event == GuiButtonTypeRight) {
             bad_usb_hid_ble_remove_pairing(&bad_usb->script_hid_cfg);
+            // Its devices would have to pair again, so they leave the list too
+            bad_bt_devices_forget_profile(&bad_usb->devices, bad_usb->ble_profile);
+            bad_bt_devices_save(&bad_usb->devices);
+            bad_usb->connected_device = -1;
             scene_manager_next_scene(scene_manager, BadUsbSceneDone);
         } else if(event.event == GuiButtonTypeLeft) {
             scene_manager_previous_scene(scene_manager);
