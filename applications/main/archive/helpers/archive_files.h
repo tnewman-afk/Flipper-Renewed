@@ -15,6 +15,7 @@ typedef enum {
     ArchiveFileTypeSubGhz,
     ArchiveFileTypeLFRFID,
     ArchiveFileTypeInfrared,
+    ArchiveFileTypeIrSequence,
     ArchiveFileTypeSubghzPlaylist,
     ArchiveFileTypeSubghzRemote,
     ArchiveFileTypeInfraredRemote,
@@ -38,6 +39,7 @@ typedef enum {
     // Tab filters naming more than one kind of file: nothing any file is
     ArchiveFileTypeAppOrJs,
     ArchiveFileTypeRfidOrT5577,
+    ArchiveFileTypeIrOrSequence,
     ArchiveFileTypeLoading,
 } ArchiveFileTypeEnum;
 

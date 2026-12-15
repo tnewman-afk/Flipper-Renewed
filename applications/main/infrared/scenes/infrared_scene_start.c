@@ -4,6 +4,8 @@ enum SubmenuIndex {
     SubmenuIndexUniversalRemotes,
     SubmenuIndexLearnNewRemote,
     SubmenuIndexSavedRemotes,
+    SubmenuIndexSequences,
+    SubmenuIndexSmart,
     SubmenuIndexGpioSettings,
     SubmenuIndexDebug
 };
@@ -36,6 +38,14 @@ void infrared_scene_start_on_enter(void* context) {
         SubmenuIndexSavedRemotes,
         infrared_scene_start_submenu_callback,
         infrared);
+    submenu_add_item(
+        submenu,
+        "Sequences",
+        SubmenuIndexSequences,
+        infrared_scene_start_submenu_callback,
+        infrared);
+    submenu_add_item(
+        submenu, "Smart Learn", SubmenuIndexSmart, infrared_scene_start_submenu_callback, infrared);
     submenu_add_item(
         submenu,
         "GPIO Settings",
@@ -85,6 +95,11 @@ bool infrared_scene_start_on_event(void* context, SceneManagerEvent event) {
         } else if(submenu_index == SubmenuIndexSavedRemotes) {
             furi_string_set(infrared->file_path, INFRARED_APP_FOLDER);
             scene_manager_next_scene(scene_manager, InfraredSceneRemoteList);
+        } else if(submenu_index == SubmenuIndexSequences) {
+            furi_string_set(infrared->file_path, INFRARED_APP_FOLDER);
+            scene_manager_next_scene(scene_manager, InfraredSceneSequence);
+        } else if(submenu_index == SubmenuIndexSmart) {
+            scene_manager_next_scene(scene_manager, InfraredSceneSmartLearn);
         } else if(submenu_index == SubmenuIndexGpioSettings) {
             scene_manager_next_scene(scene_manager, InfraredSceneGpioSettings);
         } else if(submenu_index == SubmenuIndexDebug) {

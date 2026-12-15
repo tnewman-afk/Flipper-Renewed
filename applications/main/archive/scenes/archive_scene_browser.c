@@ -27,6 +27,7 @@ const char* archive_get_flipper_app_name(ArchiveFileTypeEnum file_type) {
         return "Sub-GHz";
     case ArchiveFileTypeLFRFID:
         return "125 kHz RFID";
+    case ArchiveFileTypeIrSequence:
     case ArchiveFileTypeInfrared:
         return "Infrared";
     case ArchiveFileTypeSubghzPlaylist:
@@ -50,7 +51,7 @@ const char* archive_get_flipper_app_name(ArchiveFileTypeEnum file_type) {
     case ArchiveFileTypePhone:
         return SIM800_APP_PATH;
     case ArchiveFileTypeU2f:
-        return "U2F";
+        return "Security Key";
     case ArchiveFileTypeT5577:
         return T5577_APP_PATH;
     case ArchiveFileTypeUpdateManifest:

@@ -678,7 +678,7 @@ void archive_leave_dir(ArchiveBrowserView* browser) {
         break;
     case ArchiveTabInfrared:
         if(furi_string_cmp_str(browser->path, EXT_PATH("infrared")) == 0) {
-            switch_ext = known_ext[ArchiveFileTypeInfrared];
+            switch_ext = known_ext[ArchiveFileTypeIrOrSequence];
         }
         break;
     default:

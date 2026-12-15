@@ -147,6 +147,8 @@ void infrared_find_vacant_remote_name(FuriString* name, const char* path) {
 static InfraredApp* infrared_alloc(void) {
     InfraredApp* infrared = malloc(sizeof(InfraredApp));
 
+    infrared->sequence = NULL;
+    infrared->smart = NULL;
     infrared->task_thread =
         furi_thread_alloc_ex("InfraredTask", INFRARED_TASK_STACK_SIZE, NULL, infrared);
     infrared->file_path = furi_string_alloc();
@@ -443,8 +445,8 @@ void infrared_tx_send_once(InfraredApp* infrared) {
 InfraredErrorCode infrared_tx_send_once_button_index(InfraredApp* infrared, size_t button_index) {
     furi_assert(button_index < infrared_remote_get_signal_count(infrared->remote));
 
-    InfraredErrorCode error = infrared_remote_load_signal(
-        infrared->remote, infrared->current_signal, infrared->app_state.current_button_index);
+    InfraredErrorCode error =
+        infrared_remote_load_signal(infrared->remote, infrared->current_signal, button_index);
     if(!INFRARED_ERROR_PRESENT(error)) {
         infrared_tx_send_once(infrared);
     }
@@ -587,11 +589,15 @@ int32_t infrared_app(void* p) {
     infrared_make_app_folder(infrared);
 
     bool is_remote_loaded = false;
+    bool is_sequence = false;
     bool is_rpc_mode = false;
 
     if(p && strlen(p)) {
         uint32_t rpc_ctx = 0;
-        if(sscanf(p, "RPC %lX", &rpc_ctx) == 1) {
+        furi_string_set_str(infrared->file_path, p);
+        if(furi_string_end_withi(infrared->file_path, INFRARED_SEQUENCE_EXTENSION)) {
+            is_sequence = true;
+        } else if(sscanf(p, "RPC %lX", &rpc_ctx) == 1) {
             infrared->rpc_ctx = (void*)rpc_ctx;
             rpc_system_app_set_callback(
                 infrared->rpc_ctx, infrared_rpc_command_callback, infrared);
@@ -625,7 +631,9 @@ int32_t infrared_app(void* p) {
     } else {
         view_dispatcher_attach_to_gui(
             infrared->view_dispatcher, infrared->gui, ViewDispatcherTypeFullscreen);
-        if(is_remote_loaded) { //-V547
+        if(is_sequence) {
+            scene_manager_next_scene(infrared->scene_manager, InfraredSceneSequence);
+        } else if(is_remote_loaded) { //-V547
             scene_manager_next_scene(infrared->scene_manager, InfraredSceneRemote);
         } else {
             scene_manager_next_scene(infrared->scene_manager, InfraredSceneStart);

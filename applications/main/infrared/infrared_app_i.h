@@ -46,8 +46,9 @@
 #define INFRARED_MAX_BUTTON_NAME_LENGTH 23
 #define INFRARED_MAX_REMOTE_NAME_LENGTH 23
 
-#define INFRARED_APP_FOLDER    EXT_PATH("infrared")
-#define INFRARED_APP_EXTENSION ".ir"
+#define INFRARED_APP_FOLDER         EXT_PATH("infrared")
+#define INFRARED_APP_EXTENSION      ".ir"
+#define INFRARED_SEQUENCE_EXTENSION ".irs"
 
 #define INFRARED_DEFAULT_REMOTE_NAME "Remote"
 #define INFRARED_LOG_TAG             "InfraredApp"
@@ -113,6 +114,8 @@ struct InfraredApp {
     DialogsApp* dialogs; /**< Pointer to a DialogsApp instance. */
     NotificationApp* notifications; /**< Pointer to a NotificationApp instance. */
     InfraredWorker* worker; /**< Used to send or receive signals. */
+    struct InfraredSequenceScene* sequence;
+    struct InfraredSmartLearn* smart;
     InfraredRemote* remote; /**< Holds the currently loaded remote. */
     InfraredSignal* current_signal; /**< Holds the currently loaded signal. */
     InfraredBruteForce* brute_force; /**< Used for the Universal Remote feature. */
