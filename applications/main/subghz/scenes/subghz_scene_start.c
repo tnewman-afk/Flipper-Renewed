@@ -12,9 +12,8 @@ void subghz_scene_start_submenu_callback(void* context, uint32_t index) {
 void subghz_scene_start_on_enter(void* context) {
     SubGhz* subghz = context;
 
-    // Every exit from the Add Manually flow but loader close arrives here eventually - after a
-    // save by way of the saved list - with none of its scenes left on the stack, which makes this
-    // the one place it is safe to unmap. subghz_free() covers loader close.
+    // A save can return by way of the saved list, skipping the mode picker.
+    // All plugin-owned scenes are off the stack by the time we get here.
     subghz_add_manually_plugin_unload(subghz);
 
     if(subghz->state_notifications == SubGhzNotificationStateStarting) {
@@ -25,42 +24,34 @@ void subghz_scene_start_on_enter(void* context) {
     //place that can afford to go looking for a module plugged back in
     subghz_txrx_radio_device_poll_reacquire(subghz->txrx);
 
+    // Keep common tasks together, and put both creation modes one level down.
+    Submenu* menu = subghz->submenu;
     submenu_add_item(
-        subghz->submenu, "Read", SubmenuIndexRead, subghz_scene_start_submenu_callback, subghz);
+        menu, "Read signals", SubmenuIndexRead, subghz_scene_start_submenu_callback, subghz);
     submenu_add_item(
-        subghz->submenu,
-        "Read RAW",
-        SubmenuIndexReadRAW,
-        subghz_scene_start_submenu_callback,
-        subghz);
+        menu, "Saved signals", SubmenuIndexSaved, subghz_scene_start_submenu_callback, subghz);
     submenu_add_item(
-        subghz->submenu, "Saved", SubmenuIndexSaved, subghz_scene_start_submenu_callback, subghz);
-    submenu_add_item(
-        subghz->submenu,
-        "Add Manually",
-        SubmenuIndexAddManually,
-        subghz_scene_start_submenu_callback,
-        subghz);
-    submenu_add_item(
-        subghz->submenu,
-        "Add Manually [Advanced]",
-        SubmenuIndexAddManuallyAdvanced,
-        subghz_scene_start_submenu_callback,
-        subghz);
-    submenu_add_item(
-        subghz->submenu,
-        "Frequency Analyzer",
+        menu,
+        "Find frequency",
         SubmenuIndexFrequencyAnalyzer,
         subghz_scene_start_submenu_callback,
         subghz);
     submenu_add_item(
-        subghz->submenu,
-        "Radio Settings",
+        menu, "Read RAW", SubmenuIndexReadRAW, subghz_scene_start_submenu_callback, subghz);
+    submenu_add_item(
+        menu, "Add manually", SubmenuIndexAddManually, subghz_scene_start_submenu_callback, subghz);
+    submenu_add_item(
+        menu,
+        "Radio settings",
         SubmenuIndexExtSettings,
         subghz_scene_start_submenu_callback,
         subghz);
+    submenu_add_item(
+        menu, "Quick guide", SubmenuIndexGuide, subghz_scene_start_submenu_callback, subghz);
+    const uint32_t selected =
+        scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneStart);
     submenu_set_selected_item(
-        subghz->submenu, scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneStart));
+        menu, selected == SubmenuIndexAddManuallyAdvanced ? SubmenuIndexAddManually : selected);
 
     view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdMenu);
 }
@@ -91,14 +82,12 @@ bool subghz_scene_start_on_event(void* context, SceneManagerEvent event) {
             scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSaved);
             return true;
         } else if(event.event == SubmenuIndexAddManually) {
-            scene_manager_set_scene_state(
-                subghz->scene_manager, SubGhzSceneStart, SubmenuIndexAddManually);
-            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSetType);
+            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneAddChoice);
             return true;
-        } else if(event.event == SubmenuIndexAddManuallyAdvanced) {
+        } else if(event.event == SubmenuIndexGuide) {
             scene_manager_set_scene_state(
-                subghz->scene_manager, SubGhzSceneStart, SubmenuIndexAddManuallyAdvanced);
-            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSetType);
+                subghz->scene_manager, SubGhzSceneStart, SubmenuIndexGuide);
+            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneGuide);
             return true;
         } else if(event.event == SubmenuIndexFrequencyAnalyzer) {
             scene_manager_set_scene_state(
@@ -119,4 +108,70 @@ bool subghz_scene_start_on_event(void* context, SceneManagerEvent event) {
 void subghz_scene_start_on_exit(void* context) {
     SubGhz* subghz = context;
     submenu_reset(subghz->submenu);
+}
+
+void subghz_scene_add_choice_on_enter(void* context) {
+    SubGhz* subghz = context;
+    subghz_add_manually_plugin_unload(subghz);
+    submenu_set_header(subghz->submenu, "Add manually");
+    submenu_add_item(
+        subghz->submenu,
+        "Standard",
+        SubmenuIndexAddManually,
+        subghz_scene_start_submenu_callback,
+        subghz);
+    submenu_add_item(
+        subghz->submenu,
+        "Advanced",
+        SubmenuIndexAddManuallyAdvanced,
+        subghz_scene_start_submenu_callback,
+        subghz);
+    const uint32_t selected =
+        scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneStart);
+    const uint32_t mode = selected == SubmenuIndexAddManuallyAdvanced ? selected :
+                                                                        SubmenuIndexAddManually;
+    scene_manager_set_scene_state(subghz->scene_manager, SubGhzSceneStart, mode);
+    submenu_set_selected_item(subghz->submenu, mode);
+    view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdMenu);
+}
+
+bool subghz_scene_add_choice_on_event(void* context, SceneManagerEvent event) {
+    SubGhz* subghz = context;
+    if(event.type != SceneManagerEventTypeCustom ||
+       (event.event != SubmenuIndexAddManually && event.event != SubmenuIndexAddManuallyAdvanced))
+        return false;
+    scene_manager_set_scene_state(subghz->scene_manager, SubGhzSceneStart, event.event);
+    scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSetType);
+    return true;
+}
+
+void subghz_scene_add_choice_on_exit(void* context) {
+    SubGhz* subghz = context;
+    submenu_reset(subghz->submenu);
+}
+
+void subghz_scene_guide_on_enter(void* context) {
+    SubGhz* subghz = context;
+    widget_add_string_element(
+        subghz->widget, 64, 1, AlignCenter, AlignTop, FontPrimary, "Sub-GHz quick guide");
+    widget_add_string_multiline_element(
+        subghz->widget,
+        2,
+        14,
+        AlignLeft,
+        AlignTop,
+        FontSecondary,
+        "Read shows known signals.\nRAW keeps pulse timings.\nUnsure of the frequency?\nChoose Find frequency,\nthen OK to start Read.");
+    view_dispatcher_switch_to_view(subghz->view_dispatcher, SubGhzViewIdWidget);
+}
+
+bool subghz_scene_guide_on_event(void* context, SceneManagerEvent event) {
+    UNUSED(context);
+    UNUSED(event);
+    return false;
+}
+
+void subghz_scene_guide_on_exit(void* context) {
+    SubGhz* subghz = context;
+    widget_reset(subghz->widget);
 }

@@ -14,10 +14,10 @@ bool subghz_scene_frequency_analyzer_on_event(void* context, SceneManagerEvent e
     }
 
     if(event.type == SceneManagerEventTypeCustom &&
-       event.event == SubGhzCustomEventViewFreqAnalOkLong) {
+       event.event == SubGhzCustomEventViewFreqAnalRead) {
         // Leaving the scene stays here rather than in the plugin: it runs this scene's on_exit,
         // which unmaps the image the plugin would return into.
-        // Don't need to save, we already saved on short event (and on exit event too)
+        // The plugin queued the frequency selection before requesting Read.
         subghz_rx_key_state_set(subghz, SubGhzRxKeyStateIDLE);
         scene_manager_previous_scene(subghz->scene_manager); // Stops the worker
         scene_manager_next_scene(subghz->scene_manager, SubGhzSceneReceiver);

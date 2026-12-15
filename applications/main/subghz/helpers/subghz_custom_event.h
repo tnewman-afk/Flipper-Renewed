@@ -65,8 +65,8 @@ typedef enum {
     SubGhzCustomEventViewTransmitterSendStop,
     SubGhzCustomEventViewTransmitterError,
 
-    SubGhzCustomEventViewFreqAnalOkShort,
-    SubGhzCustomEventViewFreqAnalOkLong,
+    SubGhzCustomEventViewFreqAnalSave,
+    SubGhzCustomEventViewFreqAnalRead,
 
     SubGhzCustomEventViewRepeaterStart,
     SubGhzCustomEventViewRepeaterStop,

@@ -161,7 +161,11 @@ void subghz_frequency_analyzer_draw(Canvas* canvas, SubGhzFrequencyAnalyzerModel
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
 
-    canvas_draw_str(canvas, 20, 7, "Frequency Analyzer");
+    if(model->frequency_last || model->signal || model->show_frame) {
+        canvas_draw_str(canvas, 2, 7, "OK Read / Hold to save");
+    } else {
+        canvas_draw_str(canvas, 20, 7, "Find frequency");
+    }
 
     // RSSI
     canvas_draw_str(canvas, 33, 62, "RSSI");
@@ -258,14 +262,11 @@ bool subghz_frequency_analyzer_input(InputEvent* event, void* context) {
         (event->type == InputTypeShort || event->type == InputTypeLong) &&
         event->key == InputKeyOk) {
         need_redraw = false;
-        bool updated = false;
-        uint32_t frequency_to_save;
+        bool selected = false;
         with_view_model(
             instance->view,
             SubGhzFrequencyAnalyzerModel * model,
             {
-                frequency_to_save = model->frequency_to_save;
-                uint32_t prev_freq_to_save = model->frequency_to_save;
                 uint32_t frequency_candidate = 0;
 
                 if(model->show_frame && !model->signal) {
@@ -284,30 +285,19 @@ bool subghz_frequency_analyzer_input(InputEvent* event, void* context) {
                         instance->worker, model->frequency_last);
                 }
 
-                frequency_candidate = frequency_candidate == 0 ||
-                                              !subghz_txrx_radio_device_is_frequency_valid(
-                                                  instance->txrx, frequency_candidate) ||
-                                              prev_freq_to_save == frequency_candidate ?
-                                          0 :
-                                          subghz_frequency_analyzer_get_nearest_frequency(
-                                              instance->worker, frequency_candidate);
-                if(frequency_candidate > 0 && frequency_candidate != model->frequency_to_save) {
+                if(frequency_candidate && subghz_txrx_radio_device_is_frequency_valid(
+                                              instance->txrx, frequency_candidate)) {
                     model->frequency_to_save = frequency_candidate;
-                    frequency_to_save = frequency_candidate;
-                    updated = true;
+                    selected = true;
                 }
             },
             false);
 
-        if(updated) {
-            instance->callback(SubGhzCustomEventViewFreqAnalOkShort, instance->context);
-        }
-
-        // If it was a long press also send a second event
-        if(event->type == InputTypeLong && frequency_to_save > 0) {
-            // Worker stopped on app thread instead of GUI thread when switching scene in callback
-
-            instance->callback(SubGhzCustomEventViewFreqAnalOkLong, instance->context);
+        if(selected) {
+            // First apply the selected frequency. Only the app may leave this plugin's scene.
+            instance->callback(SubGhzCustomEventViewFreqAnalSave, instance->context);
+            if(event->type == InputTypeShort)
+                instance->callback(SubGhzCustomEventViewFreqAnalRead, instance->context);
         }
     }
 

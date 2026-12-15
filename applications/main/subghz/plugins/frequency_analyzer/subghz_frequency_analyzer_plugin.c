@@ -63,7 +63,7 @@ static bool subghz_frequency_analyzer_plugin_on_event(SubGhz* subghz, SceneManag
         } else if(event.event == SubGhzCustomEventSceneAnalyzerUnlock) {
             notification_message(subghz->notifications, &sequence_reset_rgb);
             return true;
-        } else if(event.event == SubGhzCustomEventViewFreqAnalOkShort) {
+        } else if(event.event == SubGhzCustomEventViewFreqAnalSave) {
             notification_message(subghz->notifications, &sequence_saved);
             uint32_t frequency =
                 subghz_frequency_analyzer_get_frequency_to_save(subghz_frequency_analyzer);
