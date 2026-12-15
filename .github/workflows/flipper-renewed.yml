@@ -49,6 +49,8 @@ jobs:
           key: flipper-toolchain-39-${{ runner.os }}-${{ runner.arch }}
       - name: Build full updater with extra apps
         run: ./fbt updater_package -j4
+      - name: Verify updater, radio boundary, apps and SD resources
+        run: python3 tests/renewed/check_package.py dist/f7-*/flipper-z-f7-update-*.tgz
       - uses: actions/upload-artifact@v4
         with:
           name: flipper-renewed-f7-${{ github.sha }}

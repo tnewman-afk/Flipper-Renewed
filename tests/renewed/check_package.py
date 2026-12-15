@@ -1,0 +1,125 @@
+"""Inspect the finished F7 updater directly. Uses only the Python standard library."""
+from argparse import ArgumentParser
+from hashlib import md5, sha256
+from io import BytesIO
+from pathlib import Path
+from struct import unpack_from
+import tarfile
+import zlib
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def archive(stream):
+    with tarfile.open(fileobj=stream, mode="r:*") as tar:
+        files = {}
+        for entry in tar:
+            if entry.isdir():
+                continue
+            require(entry.isfile() and entry.name not in files, f"Unexpected entry {entry.name}")
+            files[entry.name] = tar.extractfile(entry).read()
+        return files
+
+
+def package(path):
+    with path.open("rb") as stream:
+        contents = archive(stream)
+    root, = {name.split("/")[0] for name in contents}
+    parts = {name.split("/", 1)[1]: data for name, data in contents.items()}
+    config = dict(line.split(": ", 1) for line in parts["update.fuf"].decode().splitlines()
+                  if ": " in line and not line.startswith("#"))
+    require(root == "f7-update-" + config["Info"] and config["Target"] == "7", "Wrong F7 target")
+    return config, parts, archive(BytesIO(parts[config["Resources"]]))
+
+
+def verify_firmware(config, parts):
+    def little(key):
+        return int.from_bytes(bytes.fromhex(config[key]), "little")
+
+    for item in ("Loader", "Radio"):
+        require(zlib.crc32(parts[config[item]]) == little(item + " CRC"), f"Bad {item} CRC")
+    # Address from ST's v1.20.0 Release_Notes.html for the light BLE image on the 1 MiB part.
+    radio_path = (Path(__file__).resolve().parents[2] / "lib/stm32wb_copro/firmware"
+                  / "stm32wb5x_BLE_Stack_light_fw.bin")
+    require(parts[config["Radio"]] == radio_path.read_bytes(), "Radio differs from pinned light BLE image")
+    dfu = parts[config["Firmware"]]
+    require(dfu[:6] == b"DfuSe\x01" and dfu[10:17] == b"\x01Target", "Unexpected DFU format")
+    require(zlib.crc32(dfu) == 0xFFFFFFFF, "Bad DFU CRC")
+    count, base, length = unpack_from("<III", dfu, 281)
+    require(count == 1 and base == 0x08000000 and len(dfu) == length + 293 + 16, "Bad DFU range")
+    radio = little("Radio address")
+    require(radio == 0x080D7000 and 0 < length <= radio - base, "Check radio placement and image size")
+    print(f"F7 firmware {length:,} bytes, {radio-base-length:,} bytes before radio. All CRCs pass.")
+
+
+def verify_app(name, data):
+    require(data[:6] == b"\x7fELF\x01\x01", f"Bad ELF header in {name}")
+    table, = unpack_from("<I", data, 32)
+    stride, count, names_index = unpack_from("<HHH", data, 46)
+
+    def section(i):
+        return unpack_from("<10I", data, table + i * stride)
+
+    _, _, _, _, start, length, *_ = section(names_index)
+    names = data[start:start+length]
+    for i in range(count):
+        key, _, _, _, start, length, *_ = section(i)
+        if names.startswith(b".fapmeta\0", key):
+            magic, version, minor, major, hw, stack = unpack_from("<IIHHHH", data, start)
+            require((magic, version, hw) == (0x52474448, 1, 7), f"Bad FAP metadata in {name}")
+            require(stack % 4 == 0 and (stack or name.endswith(".fal")), f"Bad stack in {name}")
+            return major, minor
+    raise ValueError(f"No app metadata in {name}")
+
+
+def verify_resources(files, firstboot):
+    inventory = {}
+    for line in files["Manifest"].decode().splitlines():
+        if line.startswith("F:"):
+            _, digest, length, name = line.split(":", 3)
+            require(name not in inventory, f"Duplicate record {name}")
+            inventory[name] = digest, int(length)
+    # The updater adds firstboot after the SD manifest is generated.
+    extra = {"Manifest"}
+    if "dolphin/firstboot.bin" not in inventory and "dolphin/firstboot.bin" in files:
+        require(firstboot and files["dolphin/firstboot.bin"] == firstboot, "Different firstboot images")
+        extra.add("dolphin/firstboot.bin")
+    require(inventory.keys() == files.keys() - extra, "Resource list mismatch")
+    for name, (digest, length) in inventory.items():
+        require(len(files[name]) == length and md5(files[name]).hexdigest() == digest,
+                f"Damaged resource {name}")
+    apps = {name for name in inventory if name.endswith((".fap", ".fal"))}
+    apis = {verify_app(name, files[name]) for name in apps}
+    require(len(apis) == 1, f"Inconsistent app API versions {apis}")
+    major, minor = apis.pop()
+    count = sum(name.endswith(".fap") for name in apps)
+    print(f"{len(inventory)} resource digests pass. {count} apps and {len(apps)-count} plugins, API {major}.{minor}.")
+    required = {"apps/GPIO/ESP/esp_backup.fap", "apps/GPIO/ESP/esp_flasher.fap",
+                "dolphin/Levelup_128x64/meta.txt"}
+    required.update(f"dolphin/Levelup_128x64/frame_{i}.bm" for i in range(11))
+    require(required <= files.keys(), f"Missing required resources {required - files.keys()}")
+    return apps
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--baseline", type=Path, help="Earlier F7 updater for path comparison")
+    args = parser.parse_args()
+    config, parts, files = package(args.file)
+    print(config["Info"])
+    verify_firmware(config, parts)
+    apps = verify_resources(files, parts.get("firstboot.bin"))
+    if args.baseline:
+        earlier, _, baseline = package(args.baseline)
+        older = {p for p in baseline if p.endswith((".fap", ".fal"))}
+        require(older <= apps, f"Removed apps or plugins {sorted(older - apps)}")
+        print(f"Retained all {len(older)} app and plugin paths from {earlier['Info']}.")
+    print(f"SHA-256 {sha256(args.file.read_bytes()).hexdigest()}")
+
+
+if __name__ == "__main__":
+    main()
