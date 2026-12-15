@@ -55,6 +55,7 @@ typedef enum {
     FuriHalRtcRegisterUpdateFolderFSIndex,
     FuriHalRtcRegisterPinValue, /**< Encoded value of the currently set PIN */
 
+    FuriHalRtcRegisterKeyPinFails, /**< Security Key retries, separate from desktop wipe policy */
     FuriHalRtcRegisterMAX, /**< Service value, do not use */
 } FuriHalRtcRegister;
 

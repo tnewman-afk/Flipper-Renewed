@@ -1,4 +1,5 @@
 #include "momentum_app.h"
+#include <momentum/app_names.h>
 #include <string.h>
 
 static bool momentum_app_custom_event_callback(void* context, uint32_t event) {
@@ -232,10 +233,7 @@ void momentum_app_load_mainmenu_apps(MomentumApp* app) {
                     furi_string_set(line, "Renewed");
                 }
             }
-            // Menus saved by Momentum name this app "Momentum"
-            if(furi_string_equal(line, "Momentum")) {
-                furi_string_set(line, "Renewed");
-            }
+            renewed_update_app_name(line);
             momentum_app_push_mainmenu_app(app, line);
         }
     } else {

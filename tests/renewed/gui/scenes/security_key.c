@@ -3,8 +3,8 @@
 #include "applications/main/u2f/views/u2f_view.c"
 #include "applications/main/u2f/views/u2f_pin_view.c"
 
-HOST_SCENE(security_key, 9) {
-    if(state < 7) {
+HOST_SCENE(security_key, 10) {
+    if(state < 7 || state == 9) {
         const U2fViewMsg messages[] = {
             U2fMsgNotConnected,
             U2fMsgIdle,
@@ -15,7 +15,7 @@ HOST_SCENE(security_key, 9) {
             U2fMsgAskChoose};
         U2fView* view = u2f_view_alloc();
         u2f_view_set_info(view, 3, false);
-        u2f_view_set_state(view, messages[state]);
+        u2f_view_set_state(view, state == 9 ? U2fMsgPinLocked : messages[state]);
         u2f_view_set_request(
             view,
             state == 4 ? "accounts.research.example.org" : "example.org",

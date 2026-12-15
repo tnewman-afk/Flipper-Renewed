@@ -7,6 +7,7 @@
 #include <storage/storage.h>
 #include <saved_struct.h>
 #include <input/input.h>
+#include <momentum/app_names.h>
 
 #define TAG "DesktopKeybinds"
 
@@ -152,6 +153,7 @@ void desktop_keybinds_load(Desktop* desktop, DesktopKeybinds* keybinds) {
                     furi_string_set((*keybinds)[type][key], desktop_keybinds_defaults[type][key]);
                     goto fail;
                 }
+                renewed_update_app_name((*keybinds)[type][key]);
             }
         }
     } else {
@@ -180,6 +182,7 @@ void desktop_keybinds_save(Desktop* desktop, const DesktopKeybinds* keybinds) {
                        furi_string_get_cstr((*keybinds)[type][key]))) {
                     goto fail;
                 }
+                renewed_update_app_name((*keybinds)[type][key]);
             }
         }
     } else {
@@ -253,7 +256,8 @@ void desktop_run_keybind(Desktop* desktop, InputType _type, InputKey _key) {
 void desktop_launch_security_key(Desktop* desktop) {
     FuriString* binding =
         desktop_keybinds_load_one(desktop, DesktopKeybindTypeHold, DesktopKeybindKeyUp);
-    if(furi_string_equal(binding, "Security Key") || furi_string_equal(binding, "U2F")) {
+    if(furi_string_equal(binding, "Security Key") || furi_string_equal(binding, "U2F") ||
+       furi_string_equal(binding, EXT_PATH("apps/USB/u2f.fap"))) {
         loader_start_detached_with_gui_error(desktop->loader, "Security Key", NULL);
     }
     furi_string_free(binding);

@@ -92,3 +92,57 @@ int main(void) {
     puts("Key identity: 243 SD states, interrupted swap, failed read and first write passed");
 }
 """)
+
+# Exercise the production verification scene. Expose only its dedicated RTC slot.
+pin_handler = section("applications/main/u2f/scenes/u2f_scene_pin.c",
+                      "bool u2f_scene_pin_on_event(", "void u2f_scene_pin_on_exit(")
+limit = section("applications/main/u2f/u2f_app_i.h", "#define U2F_PIN_FAIL_LIMIT", "struct U2fApp {")
+exercise(r"""
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <assert.h>
+typedef struct {int type, event;} SceneManagerEvent;
+typedef struct {unsigned pin_view;} U2fApp;
+enum { SceneManagerEventTypeCustom, SceneManagerEventTypeBack, U2fCustomEventPin,
+       U2fCustomEventCancel, CtapAnswerYes, CtapAnswerNo, FuriHalRtcRegisterKeyPinFails };
+static unsigned fails, responses, returned, passed;
+static unsigned furi_hal_rtc_get_register(int slot) {
+    assert(slot == FuriHalRtcRegisterKeyPinFails);
+    return fails;
+}
+static void furi_hal_rtc_set_register(int slot, unsigned value) {
+    assert(slot == FuriHalRtcRegisterKeyPinFails);
+    fails = value;
+}
+#define u2f_pin_view_get_packed(v) (v)
+#define furi_hal_rtc_get_pin_value() 123U
+#define notification_message(...) ((void)0)
+#define u2f_pin_view_reset(...) ((void)0)
+#define u2f_app_back_to_main(app) (++returned)
+static void u2f_app_answer(U2fApp* app,int answer,bool verified) {
+    (void)app;
+    assert((answer == CtapAnswerYes) == verified);
+    passed += verified;
+    ++responses;
+}
+""" + limit + pin_handler + r"""
+int main(void) {
+    U2fApp app = { 124 };
+    SceneManagerEvent submit = { SceneManagerEventTypeCustom, U2fCustomEventPin };
+    for(unsigned i=1; i<=3; i++) {
+        assert(u2f_scene_pin_on_event(&app, submit));
+        assert(fails == i && !passed && responses == (i == 3));
+    }
+    app.pin_view = 123;
+    assert(u2f_scene_pin_on_event(&app, submit));
+    assert(!passed && responses == 2 && fails == 3);
+    fails = 1;
+    assert(u2f_scene_pin_on_event(&app, submit));
+    assert(passed == 1 && !fails && responses == 3);
+    submit.type = SceneManagerEventTypeBack;
+    assert(u2f_scene_pin_on_event(&app, submit));
+    assert(passed == 1 && !fails && returned == 4);
+    puts("Security Key PIN retries, refusal, successful verification and Back passed");
+}
+""")

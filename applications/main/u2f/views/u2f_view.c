@@ -91,6 +91,17 @@ static void u2f_view_draw_callback(Canvas* canvas, void* _model) {
         return;
     }
 
+    if(model->display_msg == U2fMsgPinLocked) {
+        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_str_aligned(canvas, 64, 5, AlignCenter, AlignTop, "PIN limit reached");
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 64, 24, AlignCenter, AlignTop, "Lock with PIN, then");
+        canvas_draw_str_aligned(canvas, 64, 36, AlignCenter, AlignTop, "unlock to try again.");
+        canvas_draw_icon(canvas, 1, 54, &I_Pin_back_arrow_10x8);
+        canvas_draw_str(canvas, 13, 61, "Exit");
+        return;
+    }
+
     canvas_draw_icon(canvas, 8, 14, &I_Drive_112x35);
     canvas_set_font(canvas, FontSecondary);
 

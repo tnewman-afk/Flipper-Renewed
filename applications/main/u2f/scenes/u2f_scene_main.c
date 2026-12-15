@@ -57,10 +57,21 @@ bool u2f_scene_main_on_event(void* context, SceneManagerEvent event) {
 
     if(event.type == SceneManagerEventTypeCustom) {
         if(event.event == U2fCustomEventCtapAsk) {
-            u2f_scene_main_show_request(app);
+            if(app->request.need_uv &&
+               furi_hal_rtc_get_register(FuriHalRtcRegisterKeyPinFails) >= U2F_PIN_FAIL_LIMIT) {
+                u2f_app_answer(app, CtapAnswerNo, false);
+            } else {
+                u2f_scene_main_show_request(app);
+            }
         } else if(event.event == U2fCustomEventCtapDone) {
             notification_message(app->notifications, &sequence_reset_rgb);
-            u2f_scene_main_idle(app);
+            if(app->request.need_uv &&
+               furi_hal_rtc_get_register(FuriHalRtcRegisterKeyPinFails) >= U2F_PIN_FAIL_LIMIT) {
+                u2f_view_set_state(app->u2f_view, U2fMsgPinLocked);
+                furi_timer_start(app->timer, U2F_SUCCESS_TIMEOUT);
+            } else {
+                u2f_scene_main_idle(app);
+            }
         } else if(event.event == U2fCustomEventCtapFailed) {
             notification_message(app->notifications, &sequence_set_red_255);
             u2f_view_set_state(app->u2f_view, U2fMsgSaveError);

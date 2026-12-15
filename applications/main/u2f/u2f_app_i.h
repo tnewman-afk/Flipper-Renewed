@@ -70,8 +70,10 @@ typedef struct {
     char accounts[CTAP2_ACCOUNTS_MAX][PASSKEY_NAME_LEN];
     size_t account_count;
     size_t chosen;
-
 } U2fRequest;
+
+// Keep key verification failures independent of the desktop wipe setting.
+#define U2F_PIN_FAIL_LIMIT 3
 
 struct U2fApp {
     Gui* gui;

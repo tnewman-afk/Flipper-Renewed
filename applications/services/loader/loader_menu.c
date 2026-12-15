@@ -1,4 +1,5 @@
 #include <gui/modules/menu.h>
+#include <momentum/app_names.h>
 #include <gui/modules/menu_rows.h>
 #include <gui/modules/submenu.h>
 #include <assets_icons.h>
@@ -478,14 +479,7 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
                     furi_string_set(line, "Renewed");
                 }
             }
-            // Menus saved by Momentum name the settings app "Momentum", and BadBT "Bad KB"
-            if(furi_string_equal(line, "Momentum")) {
-                furi_string_set(line, "Renewed");
-            } else if(furi_string_equal(line, "Bad KB")) {
-                furi_string_set(line, "BadBT");
-            } else if(furi_string_equal(line, "U2F")) {
-                furi_string_set(line, "Security Key");
-            }
+            renewed_update_app_name(line);
             loader_menu_find_add_app(app, storage, line);
         }
     } else {

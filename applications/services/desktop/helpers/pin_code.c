@@ -50,6 +50,7 @@ bool desktop_pin_code_is_set(void) {
 
 void desktop_pin_code_set(const DesktopPinCode* pin_code) {
     furi_hal_rtc_set_pin_value(desktop_pin_code_pack(pin_code));
+    furi_hal_rtc_set_register(FuriHalRtcRegisterKeyPinFails, 0);
 }
 
 void desktop_pin_code_reset(void) {

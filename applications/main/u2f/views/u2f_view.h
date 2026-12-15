@@ -14,6 +14,7 @@ typedef enum {
     U2fMsgSuccess,
     U2fMsgError,
     U2fMsgSaveError,
+    U2fMsgPinLocked,
     // FIDO2 requests, with the site and account shown
     U2fMsgAskRegister,
     U2fMsgAskPasskey,

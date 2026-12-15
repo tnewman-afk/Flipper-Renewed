@@ -12,6 +12,7 @@
 #include <loader/firmware_api/firmware_api.h>
 
 #include <momentum/asset_packs.h>
+#include <momentum/app_names.h>
 
 #define TAG "Loader"
 
@@ -20,11 +21,7 @@
 // helpers
 
 static const char* loader_find_external_application_by_name(const char* app_name) {
-    // The settings app was "Momentum" before Flipper Renewed: keybinds, scripts and the mobile
-    // app may still start it by that name
-    if(strcmp(app_name, "Momentum") == 0) {
-        app_name = "Renewed";
-    }
+    app_name = renewed_app_name(app_name);
 
     for(size_t i = 0; i < FLIPPER_EXTERNAL_APPS_COUNT; i++) {
         if(strcmp(FLIPPER_EXTERNAL_APPS[i].name, app_name) == 0) {
@@ -770,12 +767,8 @@ static LoaderMessageLoaderStatusResult loader_do_start_by_name(
         event.type = LoaderEventTypeApplicationBeforeLoad;
         furi_pubsub_publish(loader->pubsub, &event);
 
-        // Translate app names (mainly for RPC), and BadBT's earlier name Bad KB
-        if(!strncmp(name, "Bad USB", strlen("Bad USB")) || !strcmp(name, "Bad KB")) {
-            name = "BadBT";
-        } else if(!strcmp(name, "U2F")) {
-            name = "Security Key";
-        }
+        // Old RPC clients may append a label to "Bad USB".
+        if(!strncmp(name, "Bad USB", strlen("Bad USB"))) name = "BadBT";
 
         // check internal apps
         {

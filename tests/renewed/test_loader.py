@@ -146,3 +146,27 @@ int main(void) {
     puts("1000 fitting labels with no allocation and 192 clipping cases passed");
 }
 """)
+
+# The menu editor previously filtered out old labels that still launched from Ribbon.
+names = (ROOT / "lib/momentum/app_names.h").read_text(encoding="utf-8")
+exercise(r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct { const char* text; } FuriString;
+#define furi_string_get_cstr(s) ((s)->text)
+#define furi_string_set_str(s,v) ((s)->text=(v))
+""" + names[names.index("static inline const char* renewed_app_name"):] + r"""
+int main(void) {
+    const char* old[] = {"Bad USB","Bad KB","Momentum","U2F","/ext/U2F.ir","Security Key","_"};
+    const char* now[] = {"BadBT","BadBT","Renewed","Security Key","/ext/U2F.ir","Security Key","_"};
+    for(size_t i = 0; i < sizeof(old)/sizeof(*old); i++) {
+        FuriString entry = {old[i]};
+        renewed_update_app_name(&entry);
+        assert(!strcmp(entry.text, now[i]));
+        renewed_update_app_name(&entry);
+        assert(!strcmp(entry.text, now[i]));
+    }
+    puts("Old menu names and unrelated paths survive repeated migration");
+}
+""")
