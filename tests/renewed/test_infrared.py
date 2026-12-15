@@ -28,6 +28,97 @@ for name, protocol, address, command in records:
 examples.append('smart_finish_group(&smart, &m, "tv.ir");')
 finish = body("scenes/infrared_scene_smart_learn.c").split("} InfraredSmartLearn;", 1)[1]
 finish = finish.split("static void smart_scan_file", 1)[0]
+scene = body("scenes/infrared_scene_sequence.c")
+
+
+def part(start, end):
+    return scene[scene.index(start):scene.index(end, scene.index(start))]
+
+
+# Drive the actual recorder, replay timer and Back handler with a fake remote and clock.
+controls = part("typedef enum {", "static void sequence_select") + r"""
+typedef struct { InfraredSequenceScene* sequence; InfraredSignal* current_signal; } InfraredApp;
+typedef struct { int type; uint32_t event; } SceneManagerEvent;
+typedef int InfraredErrorCode;
+enum { SceneManagerEventTypeCustom, SceneManagerEventTypeBack, SceneManagerEventTypeTick,
+       DialogExResultCenter, DialogExResultRight, InfraredCustomEventTypeTextEditDone };
+static uint32_t clock_tick, sent;
+static int last;
+#define furi_get_tick() clock_tick
+#define furi_ms_to_ticks(t) (t)
+#define furi_kernel_get_tick_frequency() 1000U
+#define sequence_record_header(app) ((void)0)
+#define sequence_pick_remote(app) ((app)->sequence->page=SequenceRecord)
+#define sequence_record(app) sequence_pick_remote(app)
+#define sequence_options(app) ((app)->sequence->page=SequenceOptions)
+#define sequence_home(app) ((app)->sequence->page=SequenceHome)
+#define sequence_name(app) ((app)->sequence->page=SequenceName)
+#define sequence_save(app) ((app)->sequence->page=SequencePreview)
+#define sequence_prompt(app,text,drop) ((app)->sequence->page=(drop)?SequenceDiscard:SequencePreview)
+#define sequence_steps(app) ((app)->sequence->page=SequenceSteps)
+#define sequence_pick(app,ext) true
+#define sequence_open(app) ((app)->sequence->page=SequencePreview)
+#define infrared_text_store_set(...) ((void)0)
+#define popup_set_header(...) ((void)0)
+#define popup_set_text(...) ((void)0)
+#define popup_reset(...) ((void)0)
+#define view_dispatcher_switch_to_view(...) ((void)0)
+#define infrared_remote_get_signal_count(remote) 2U
+#define infrared_remote_load_signal(remote,signal,index) ((signal)->command=(int)(40+(index)),0)
+#define infrared_remote_get_signal_name(remote,index) ((index)?"Input":"Power")
+#define infrared_show_error_message(...) assert(false)
+static void infrared_tx_send_once(InfraredApp* app) {
+    sent++;
+    last = app->current_signal->command;
+}
+""" + part("static void sequence_capture", "static void sequence_name") + part(
+    "static void sequence_tick", "void infrared_scene_sequence_on_enter") + part(
+    "bool infrared_scene_sequence_on_event", "void infrared_scene_sequence_on_exit") + r"""
+static void verify_controls(void) {
+    InfraredSequenceScene state = {0};
+    InfraredSignal signal = {0};
+    InfraredApp app = {&state, &signal};
+    const SceneManagerEvent back = {SceneManagerEventTypeBack,0};
+    const SceneManagerEvent tick = {SceneManagerEventTypeTick,0};
+    #define press(a) assert(infrared_scene_sequence_on_event(&app, (SceneManagerEvent){SceneManagerEventTypeCustom,a}))
+    press(SeqNew);
+    assert(state.page == SequenceRecord && !sent);
+    press(SeqButton);
+    clock_tick = 500;
+    press(SeqButton + 1);
+    assert(sent == 2 && last == 41 && state.data.count == 2 && state.data.steps[1].delay_ms == 500);
+    assert(infrared_scene_sequence_on_event(&app, back) && state.page == SequenceOptions);
+    press(SeqUndo);
+    press(SeqSwitch);
+    clock_tick = 800;
+    press(SeqButton + 1);
+    press(SeqSave);
+    assert(state.page == SequenceOptions && state.data.count == 2);
+    press(SeqSave);
+    assert(state.page == SequenceName);
+    press(InfraredCustomEventTypeTextEditDone);
+    assert(state.page == SequencePreview && sent == 3);
+    press(DialogExResultRight);
+    assert(infrared_scene_sequence_on_event(&app, back) && state.page == SequencePreview && sent == 3);
+    clock_tick = UINT32_MAX - 50;
+    press(DialogExResultCenter);
+    assert(state.page == SequencePlay && sent == 4 && last == 40);
+    clock_tick += 299;
+    assert(infrared_scene_sequence_on_event(&app, tick) && sent == 4);
+    clock_tick++;
+    assert(infrared_scene_sequence_on_event(&app, tick) && sent == 5 && last == 41);
+    assert(infrared_scene_sequence_on_event(&app, tick) && state.page == SequencePreview);
+    press(DialogExResultCenter);
+    assert(sent == 6);
+    assert(infrared_scene_sequence_on_event(&app, back) && state.page == SequencePreview);
+    clock_tick += 20000;
+    assert(infrared_scene_sequence_on_event(&app, tick) && sent == 6);
+    state.from_file = true;
+    assert(!infrared_scene_sequence_on_event(&app, back));
+    infrared_sequence_clear(&state.data);
+    puts("IR recorder, preview, playback across tick wrap and stop passed");
+}
+"""
 exercise(r"""
 #include <assert.h>
 #include <stdbool.h>
@@ -93,8 +184,9 @@ static int infrared_signal_read(InfraredSignal* signal, FlipperFormat* f, char* 
 }
 """ + body("infrared_sequence.h") + body("infrared_sequence.c") + r"""
 typedef struct { InfraredMatch result; char source[24]; } InfraredSmartLearn;
-""" + finish + r"""
+""" + finish + controls + r"""
 int main(void) {
+    verify_controls();
     InfraredSequence seq={0};
     InfraredSignal key={.command=7}, raw={.raw={2,{1000,2000}}};
     assert(!infrared_sequence_save(&seq,NULL,"test"));

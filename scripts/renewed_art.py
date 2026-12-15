@@ -418,7 +418,7 @@ def main():
     draw_text(caption, SMALL, "FLIPPER FIRMWARE", 0, 0)
     header.append(caption.xbm("brand_caption"))
     out = ROOT / "tests/renewed/gui/scenes/brand_art.h"
-    out.write_text("\n".join(header) + "\n", encoding="utf-8", newline="\n")
+    out.write_text("\n".join(header).rstrip("\n") + "\n", encoding="utf-8", newline="\n")
 
     if args.preview:
         p = Path(args.preview)

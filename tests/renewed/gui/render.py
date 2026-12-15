@@ -232,6 +232,12 @@ def main():
     concepts = sorted(n for n in by_scene if re.match(r"c\d\d_", n))
     if len(concepts) == 10:
         sheet(out / "concepts.png", [by_scene[n][0][1] for n in concepts], 2, args.palette, 5)
+    variants = ("r1_strip", "r2_named", "r3_titlebar")
+    if all(n in by_scene for n in variants):
+        sheet(out / "ribbon_variants.png", [dict(by_scene[n])[1] for n in variants], 3, args.palette, 3)
+    if "brand_updated" in by_scene and "firstboot" in by_scene:
+        tour = [by_scene["brand_updated"][0][1]] + [pixels for _, pixels in by_scene["firstboot"]]
+        sheet(out / "tour.png", tour, 2, args.palette, 4)
     sampler = [("brand_updater", 1), ("firstboot", 0), ("firstboot", 1),
                ("ribbon_menu", 1), ("ribbon_menu", 6), ("badbt_devices", 1),
                ("security_key", 2), ("security_key", 3), ("security_key", 7)]
