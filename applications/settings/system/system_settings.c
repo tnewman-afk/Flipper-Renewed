@@ -13,6 +13,7 @@ enum VarItemListIndex {
     VarItemListIndexLogDevice,
     VarItemListIndexLogBaudRate,
     VarItemListIndexDebug,
+    VarItemListIndexDebugSwd,
     VarItemListIndexHeapTrace,
     VarItemListIndexSleepMethod,
     VarItemListIndexFileNaming,
@@ -102,6 +103,17 @@ static void debug_changed(VariableItem* item) {
         view_dispatcher_send_custom_event(app->view_dispatcher, VarItemListIndexDebug);
     } else {
         furi_hal_rtc_reset_flag(FuriHalRtcFlagDebug);
+    }
+}
+
+static void debug_swd_changed(VariableItem* item) {
+    SystemSettings* app = variable_item_get_context(item);
+    uint8_t index = variable_item_get_current_value_index(item);
+    variable_item_set_current_value_text(item, debug_text[index]);
+    if(index) {
+        view_dispatcher_send_custom_event(app->view_dispatcher, VarItemListIndexDebugSwd);
+    } else {
+        furi_hal_rtc_reset_flag(FuriHalRtcFlagDebugSwd);
     }
 }
 
@@ -248,16 +260,35 @@ static bool system_settings_custom_event_callback(void* context, uint32_t event)
         dialog_message_set_header(msg, "Enable Debug?", 64, 4, AlignCenter, AlignTop);
         dialog_message_set_text(
             msg,
-            "This consumes 400% more\n"
-            "battery life. Don't use unless\n"
-            "you know exactly what\n"
-            "you're doing.",
+            "Unlocks debug-only options\n"
+            "and SWD while awake. No\n"
+            "battery cost unless SWD\n"
+            "in Sleep is also on.",
             64,
             36,
             AlignCenter,
             AlignCenter);
         if(dialog_message_show(dialogs, msg) == DialogMessageButtonRight) {
             furi_hal_rtc_set_flag(FuriHalRtcFlagDebug);
+        } else {
+            variable_item_set_current_value_text(item, debug_text[0]);
+            variable_item_set_current_value_index(item, 0);
+        }
+        break;
+    case VarItemListIndexDebugSwd:
+        dialog_message_set_header(msg, "Keep SWD in Sleep?", 64, 4, AlignCenter, AlignTop);
+        dialog_message_set_text(
+            msg,
+            "Keeps a debugger attached\n"
+            "while asleep. Uses 400%\n"
+            "more battery. Only for\n"
+            "hardware debugging.",
+            64,
+            36,
+            AlignCenter,
+            AlignCenter);
+        if(dialog_message_show(dialogs, msg) == DialogMessageButtonRight) {
+            furi_hal_rtc_set_flag(FuriHalRtcFlagDebugSwd);
         } else {
             variable_item_set_current_value_text(item, debug_text[0]);
             variable_item_set_current_value_index(item, 0);
@@ -385,6 +416,12 @@ SystemSettings* system_settings_alloc(void) {
     item = variable_item_list_add(
         app->var_item_list, "Debug", COUNT_OF(debug_text), debug_changed, app);
     value_index = furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebug) ? 1 : 0;
+    variable_item_set_current_value_index(item, value_index);
+    variable_item_set_current_value_text(item, debug_text[value_index]);
+
+    item = variable_item_list_add(
+        app->var_item_list, "SWD in Sleep", COUNT_OF(debug_text), debug_swd_changed, app);
+    value_index = furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebugSwd) ? 1 : 0;
     variable_item_set_current_value_index(item, value_index);
     variable_item_set_current_value_text(item, debug_text[value_index]);
 

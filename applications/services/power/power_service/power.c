@@ -547,6 +547,19 @@ static void power_message_callback(FuriEventLoopObject* object, void* context) {
         power_settings_load(&power->settings);
         power_settings_apply(power);
         break;
+    case PowerMessageTypeGetDrainStats:
+        if(power->drain_start_tick) {
+            const uint32_t seconds =
+                (furi_get_tick() - power->drain_start_tick) / furi_kernel_get_tick_frequency();
+            msg.drain_stats->seconds = MAX(seconds, 1U);
+            msg.drain_stats->used_mah =
+                power->drain_start_mah > power->info.capacity_remaining ?
+                    power->drain_start_mah - power->info.capacity_remaining :
+                    0;
+        } else {
+            *msg.drain_stats = (PowerDrainStats){0};
+        }
+        break;
     default:
         furi_crash();
     }
@@ -574,12 +587,34 @@ static void power_charge_supress(Power* power) {
     }
 }
 
+// Battery Doctor's drain measurement restarts whenever the Flipper is on USB power. The tick
+// keeps counting through deep sleep (the OS steps it forward on wakeup); restart well before
+// the 32-bit tick counter wraps
+#define POWER_DRAIN_MAX_DAYS (45U)
+
+static void power_update_drain(Power* power) {
+    const bool on_usb = (power->info.voltage_vbus > POWER_VBUS_LOW_THRESHOLD) ||
+                        power->info.is_charging;
+    if(on_usb || !power->info.gauge_is_ok) {
+        power->drain_start_tick = 0;
+        return;
+    }
+    const uint32_t now = furi_get_tick();
+    const uint64_t max_ticks =
+        (uint64_t)POWER_DRAIN_MAX_DAYS * 24 * 60 * 60 * furi_kernel_get_tick_frequency();
+    if(!power->drain_start_tick || (uint64_t)(now - power->drain_start_tick) > max_ticks) {
+        power->drain_start_tick = now ? now : 1; // 0 means not measuring
+        power->drain_start_mah = power->info.capacity_remaining;
+    }
+}
+
 static void power_tick_callback(void* context) {
     furi_assert(context);
     Power* power = context;
 
     // Update data from gauge and charger
     const bool need_refresh = power_update_info(power);
+    power_update_drain(power);
     // Check low battery level
     power_check_low_battery(power);
     // Check and notify about charging state

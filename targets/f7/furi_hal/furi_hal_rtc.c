@@ -176,6 +176,19 @@ static void furi_hal_rtc_set_alarm_out(bool enable) {
     FURI_CRITICAL_EXIT();
 }
 
+// Debug unlocks debug-only options and keeps SWD reachable while the core is awake. Keeping the
+// debug domain powered through sleep, so a debugger stays attached, is what drains the battery
+// (about four times the idle current), so it takes its own flag, DebugSwd
+static void furi_hal_rtc_apply_debug(void) {
+    const bool swd_in_sleep = furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebugSwd);
+    if(furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebug) || swd_in_sleep) {
+        furi_hal_debug_enable();
+        furi_hal_debug_set_low_power(swd_in_sleep);
+    } else {
+        furi_hal_debug_disable();
+    }
+}
+
 void furi_hal_rtc_init_early(void) {
     // Enable RTCAPB clock
     LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_RTCAPB);
@@ -193,11 +206,7 @@ void furi_hal_rtc_init_early(void) {
         furi_hal_rtc_reset_registers();
     }
 
-    if(furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebug)) {
-        furi_hal_debug_enable();
-    } else {
-        furi_hal_debug_disable();
-    }
+    furi_hal_rtc_apply_debug();
 }
 
 void furi_hal_rtc_deinit_early(void) {
@@ -308,8 +317,8 @@ void furi_hal_rtc_set_flag(FuriHalRtcFlag flag) {
     data->flags |= flag;
     furi_hal_rtc_set_register(FuriHalRtcRegisterSystem, data_reg);
 
-    if(flag & FuriHalRtcFlagDebug) {
-        furi_hal_debug_enable();
+    if(flag & (FuriHalRtcFlagDebug | FuriHalRtcFlagDebugSwd)) {
+        furi_hal_rtc_apply_debug();
     }
 }
 
@@ -319,8 +328,8 @@ void furi_hal_rtc_reset_flag(FuriHalRtcFlag flag) {
     data->flags &= ~flag;
     furi_hal_rtc_set_register(FuriHalRtcRegisterSystem, data_reg);
 
-    if(flag & FuriHalRtcFlagDebug) {
-        furi_hal_debug_disable();
+    if(flag & (FuriHalRtcFlagDebug | FuriHalRtcFlagDebugSwd)) {
+        furi_hal_rtc_apply_debug();
     }
 }
 

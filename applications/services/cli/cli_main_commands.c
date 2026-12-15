@@ -208,12 +208,14 @@ void cli_command_log(PipeSide* pipe, FuriString* args, void* context) {
 void cli_command_sysctl_debug(PipeSide* pipe, FuriString* args, void* context) {
     UNUSED(pipe);
     UNUSED(context);
+    // From the CLI this is someone about to attach a debugger, so it keeps SWD up through sleep
+    // too. Settings > System splits the two: Debug alone costs no battery
     if(!furi_string_cmp(args, "0")) {
-        furi_hal_rtc_reset_flag(FuriHalRtcFlagDebug);
+        furi_hal_rtc_reset_flag(FuriHalRtcFlagDebug | FuriHalRtcFlagDebugSwd);
         printf("Debug disabled.");
     } else if(!furi_string_cmp(args, "1")) {
-        furi_hal_rtc_set_flag(FuriHalRtcFlagDebug);
-        printf("Debug enabled.");
+        furi_hal_rtc_set_flag(FuriHalRtcFlagDebug | FuriHalRtcFlagDebugSwd);
+        printf("Debug enabled, SWD kept up in sleep.");
     } else {
         cli_print_usage("sysctl debug", "<1|0>", furi_string_get_cstr(args));
     }

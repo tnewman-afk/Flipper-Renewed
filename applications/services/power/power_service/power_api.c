@@ -125,3 +125,18 @@ void power_api_set_settings(Power* power, const PowerSettings* settings) {
         furi_message_queue_put(power->message_queue, &msg, FuriWaitForever) == FuriStatusOk);
     api_lock_wait_unlock_and_free(msg.lock);
 }
+
+void power_get_drain_stats(Power* power, PowerDrainStats* stats) {
+    furi_check(power);
+    furi_check(stats);
+
+    PowerMessage msg = {
+        .type = PowerMessageTypeGetDrainStats,
+        .drain_stats = stats,
+        .lock = api_lock_alloc_locked(),
+    };
+
+    furi_check(
+        furi_message_queue_put(power->message_queue, &msg, FuriWaitForever) == FuriStatusOk);
+    api_lock_wait_unlock_and_free(msg.lock);
+}

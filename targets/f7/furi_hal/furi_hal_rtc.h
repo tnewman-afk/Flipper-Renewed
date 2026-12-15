@@ -24,6 +24,9 @@ typedef enum {
     FuriHalRtcFlagLegacySleep = (1 << 5),
     FuriHalRtcFlagStealthMode = (1 << 6),
     FuriHalRtcFlagRandomFilename = (1 << 7),
+    // Keep SWD and the debug domain up through sleep, for an attached debugger. Costs several mA
+    // of sleep current. Debug alone only unlocks debug options and SWD while awake
+    FuriHalRtcFlagDebugSwd = (1 << 8),
 } FuriHalRtcFlag;
 
 typedef enum {

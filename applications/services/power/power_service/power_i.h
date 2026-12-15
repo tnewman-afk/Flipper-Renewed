@@ -43,6 +43,9 @@ struct Power {
     FuriTimer* auto_poweroff_timer;
     bool app_running;
     bool charge_is_supressed;
+    // Battery drain since leaving USB power, for Battery Doctor. 0 tick: on USB power
+    uint32_t drain_start_tick;
+    uint32_t drain_start_mah;
     FuriPubSub* input_events_pubsub;
     FuriPubSub* ascii_events_pubsub;
     FuriPubSubSubscription* input_events_subscription;
@@ -65,6 +68,7 @@ typedef enum {
     PowerMessageTypeGetSettings,
     PowerMessageTypeSetSettings,
     PowerMessageTypeReloadSettings,
+    PowerMessageTypeGetDrainStats,
 } PowerMessageType;
 
 typedef struct {
@@ -76,6 +80,7 @@ typedef struct {
 
         PowerSettings* settings;
         const PowerSettings* csettings;
+        PowerDrainStats* drain_stats;
     };
     FuriApiLock lock;
 } PowerMessage;
