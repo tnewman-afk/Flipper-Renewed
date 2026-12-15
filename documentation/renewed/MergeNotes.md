@@ -1,23 +1,12 @@
-# Merge notes: Momentum + Unleashed (+ official)
+# Merge decisions
 
-Flipper Renewed is the user's Momentum Pro fork (Momentum `d3f89dfe2` plus DuckyScript 3 and BadKB
-profiles) with Unleashed `dev` merged in at `ce5e7e0e3` (14 Dec 2026). Unleashed `dev` already
-contained every official `dev` commit, so official firmware arrives through it.
+The local Momentum Pro base `9991e327d` includes Momentum `d3f89dfe2`. Merge `c2604f8e2` added Unleashed `ce5e7e0e3`, which already contained official `c13277cad`. These are specific revisions. See the [review](Review.md) for later upstream changes and compatibility gaps.
 
-The two firmwares share history up to Unleashed `78cbcab3` (31 May 2026); everything below is
-about what each changed after that.
+## Flash budget
 
-## The constraint behind most decisions: flash
+The main image shares internal flash with the wireless stack. The pinned STM32WB light BLE 1.20.0 image starts at `0x080D7000`. This leaves 880,640 bytes from `0x08000000`. The main image in the inherited Renewed updater `7bef80250` was 878,540 bytes. The linker’s free-flash line also counts space reserved for the radio.
 
-The firmware image must end below the radio stack at `0x080D7000` (880,640 bytes). Measured:
-
-| Build (COMPACT=1 DEBUG=0) | firmware.bin |
-| --- | --- |
-| Momentum Pro baseline | 838,716 B |
-| Unleashed `dev` | 877,604 B (3 KB headroom) |
-
-Unleashed keeps Sub-GHz in flash and is nearly full; Momentum runs Sub-GHz from the SD card.
-Renewed carries both feature sets, so Sub-GHz stays an SD app.
+The table records the integration choices at the merge. Its descriptions are historical and still need hardware regression testing.
 
 ## Per-area decisions
 
@@ -29,19 +18,19 @@ Renewed carries both feature sets, so Sub-GHz stays an SD app.
 | Sub-GHz settings | Unleashed's runtime-indexed config (debug-only manual frequency) | Momentum's Repeater, Remove Duplicates, Autosave, saved Sound, region-aware TX checks; Unleashed's "Ext Amp & LEDs" restored in the HAL |
 | Archive | Momentum (search, disk images, context menus) | OFW #4509 stability fixes, Unleashed case-only rename fix, T5577 dumps in the LF RFID tab, Phone tab for the SIM800 app, loading cover |
 | File browser | Momentum (display names, folders-first option, right-select, filter APIs) | Unleashed #1212 unreadable-folder handling, OFW icon-copy crash fix |
-| Desktop, lock menu | Momentum (keybinds, lock menu, locked screen) | Unleashed's Quick Settings panel not taken: Momentum's lock menu covers the same controls |
-| Main menu styles | Momentum's built-in styles | Unleashed's plugin styles not taken (same styles; option to move Momentum's out of flash later) |
-| Loader | Momentum (asset-pack unloading, settings-only menu) | Unleashed's loading-animation and assets-progress UX not yet ported |
+| Desktop, lock menu | Momentum (keybinds, lock menu, locked screen) | The separate Unleashed Quick Settings panel was omitted. Check individual actions for parity. |
+| Main menu styles | Momentum's built-in styles | Unleashed's alternate plugin implementation was omitted. |
+| Loader | Momentum (asset-pack unloading, settings-only menu) | Renewed now uses the merged asset progress callback and shared loading view. |
 | CLI commands | Momentum's plugin set | Unleashed's split-out `vibro`/`led`/`i2c`/`gpio` plugins, 4 KB command stacks |
-| NFC | Unleashed (protocol scenes in plugins: -54% resident RAM) | Momentum's parsers and features through the auto-merge |
+| NFC | Unleashed loads protocol scenes from plugins. RAM use still needs measuring on Renewed. | Momentum's parsers and features through the auto-merge |
 | BadUSB / BadKB | Momentum Pro (DuckyScript 3, profiles) | Unleashed `DUCKY_LANG` layouts, ja-JP layout, MOUSE command fix |
 | LF RFID / iButton | Merged both | Unleashed T5577 rewrite and dumps, TM01x writes; Momentum InstaFob, favourites timeout |
 | JS | Momentum | Unleashed `usbdisk` safeguards; image is formatted (Momentum behaviour) |
 | RPC protobuf | Vendored merge of both forks | Momentum: screen colours, ASCII events. Unleashed: GPS, network proxy, ranged reads |
 | File names | Momentum's sortable ISO timestamps | - |
-| API version | 88.38 | Above official 1.5.1 (88.2) and Unleashed (88.37) |
+| API version | 88.38 | Check individual imports and structure layouts. The Unleashed settings structures differ. |
 
-## Bugs fixed while merging
+## Fixes recorded by the original merge
 
 - Archive: reads past the end of the file list (`archive_get_file_at`, `archive_get_current_file`),
   NULL dereferences on an empty or loading list, settings-shortcut arguments read past a string's
@@ -57,11 +46,8 @@ Renewed carries both feature sets, so Sub-GHz stays an SD app.
   truncated after sending (#564), EMV `.nfc` loader overflow (#553), endless RAW TX from the mobile
   app (#593).
 
-## Things to revisit
+## Follow-up
 
-- Level-up animations from SD (Unleashed #1263, -12.6 KB flash) if flash gets tight; Momentum asset
-  packs override this animation, so it needs a loader that honours packs.
-- Momentum's menu styles as SD plugins (as Unleashed did) for more flash.
-- Unleashed's loader UX (loading animation while a `.fap` is read, assets unpack progress).
-- Momentum #598 (MIFARE Classic write bus fault) and #592 (emulating a moved file from the mobile
-  app) need a device or the reporter's files to reproduce.
+- The full level-up sequence now ships on SD. A valid asset-pack override takes priority. Two embedded frames provide the fallback.
+- The app loader now shows extraction progress and checks stack space. Further movement of menu styles to SD would need measurements of first-open latency and memory.
+- The original merge flagged Momentum issues [598](https://github.com/Next-Flip/Momentum-Firmware/issues/598) and [592](https://github.com/Next-Flip/Momentum-Firmware/issues/592) for reproduction with a device or the original reporter's files. They remain unverified.

@@ -1,55 +1,52 @@
 # Flipper Renewed
 
-Custom firmware for the Flipper Zero that combines the three main firmwares: [Momentum](https://github.com/Next-Flip/Momentum-Firmware), [Unleashed](https://github.com/DarkFlippers/unleashed-firmware) and the [official firmware](https://github.com/flipperdevices/flipperzero-firmware). Every feature they have is kept. On top of that, Renewed fixes the battery drain, crashes and out-of-memory problems Momentum users report.
+Flipper Renewed is a custom Flipper Zero firmware built on the local Momentum Pro fork. It combines the Momentum interface and bundled apps with changes from Unleashed and the official firmware. The visible settings app is **Renewed**. Older menu entries and shortcuts can still refer to Momentum.
 
-> Status: development builds. Everything here compiles and the host tests pass, but nothing has
-> been tested on a physical Flipper Zero yet. See [the test plan](documentation/renewed/TestPlan.md).
+**Development build for review.** The F7 build and host tests cover the paths described in the [engineering review](documentation/renewed/Review.md). Physical boot, battery endurance, pairing, ESP recovery and feature parity still need [device testing](documentation/renewed/TestPlan.md).
 
-## What you get
+## Where to start
 
-**From Momentum:** the full customisation system (asset packs, menu styles, lock screen, keybinds, the settings app, which Renewed renames to *Renewed*), Bad KB, FindMy, file management on the device, GPS-tagged Sub-GHz captures and the bundled app collection.
+| Goal | On the Flipper | Details |
+| --- | --- | --- |
+| See average drain and check five power settings | Settings → Power → Battery Doctor | [How the estimate works](documentation/renewed/Battery.md) |
+| Keep desktop animations playing after the backlight times out | Renewed → Interface → Graphics → Anim in Dark | Defaults to off to reduce idle wakeups |
+| Keep a debugger attached during sleep | Settings → System → SWD in Sleep | Independent of the awake debug menu |
+| Back up or restore an owned ESP board using the SD card | Apps → GPIO → ESP → Backup & Restore | [Checks, limits and recovery risks](documentation/renewed/EspTools.md) |
 
-**From Unleashed:** every Sub-GHz protocol and rolling-code remote it supports, its memory work (heap-aware Sub-GHz history, NFC protocol scenes loaded on demand, Sub-GHz features as plugins), the T5577 and SIM800 tools, and a long list of crash fixes.
+The loader checks available memory before launching an external app and shows progress when extracting its assets. Optional icons and large animation frames can fall back when space is tight. The full level-up animation ships on the SD card, with two fallback frames in internal flash. A valid custom icon takes priority.
 
-**From the official firmware:** everything up to its current `dev` branch, through Unleashed.
+## Source and compatibility
 
-**From Momentum Pro:** five persistent Bad KB Bluetooth profiles and a DuckyScript 3 interpreter ([details](MOMENTUM_PRO.md)).
+- [Comparison of the three firmware projects](documentation/renewed/FirmwareComparison.md)
+- [Merge decisions and version pins](documentation/renewed/MergeNotes.md)
+- [Existing Momentum Pro profiles and scripting compatibility](MOMENTUM_PRO.md)
+- [Changes in this build](CHANGELOG.md)
 
-**New in Renewed:**
+## Build and check
 
-- **Battery Doctor** (Settings > Power): the average drain measured since you unplugged, the estimated time left, and every setting that costs battery while asleep, each fixed with one press.
-- **Debug without the drain:** *Debug* no longer keeps the debugger powered through sleep, which cost about four times the idle current. That's now a separate *SWD in Sleep* option.
-- Bugs fixed while merging the three firmwares: out-of-bounds reads in the Archive, a file browser crash, Sub-GHz repeater and duplicate-removal faults, and more. See [MergeNotes.md](documentation/renewed/MergeNotes.md).
+From a recursive checkout on Linux or macOS, run the following commands.
 
-## Documentation
-
-- [Why people pick each firmware, and what Renewed takes from each](documentation/renewed/FirmwareComparison.md)
-- [Battery life: where it goes and what Renewed changes](documentation/renewed/Battery.md)
-- [Merge decisions and fixes](documentation/renewed/MergeNotes.md)
-- [Bad KB profiles and DuckyScript 3](MOMENTUM_PRO.md)
-
-## Install
-
-Build the update package (below), then either:
-
-- open [qFlipper](https://flipperzero.one/update), choose **Install from file** and select `dist/f7-C/flipper-z-f7-update-*.tgz`, or
-- copy the extracted `f7-update-*` folder to `SD/update` on the Flipper, open it in the file browser and run `update`.
-
-Settings, asset packs, main menu layouts and keybinds from Momentum carry over.
-
-## Build it yourself
-
-```text
-git clone --recursive <this repository>
-cd flipper-renewed
-./fbt updater_package        # fbt.cmd on Windows
-./fbt flash_usb_full         # build and flash over USB, qFlipper closed
+```sh
+./fbt updater_package
+python3 tests/renewed/check_package.py dist/f7-C/flipper-z-f7-update-*.tgz
 ```
 
-The image has to stay under 880,640 bytes (the start of the radio stack). New features therefore ship as SD-card apps where possible.
+In PowerShell on Windows, use the following commands.
+
+```powershell
+.\fbt.cmd updater_package
+$package = Get-ChildItem dist/f7-C -Filter 'flipper-z-f7-update-*.tgz' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+python tests/renewed/check_package.py $package.FullName
+```
+
+The checker reads the packaged firmware and SD resources, checks the pinned radio binary and validates every bundled application manifest. Add `--baseline <earlier-package.tgz>` to check that previously packaged apps and plugins are present. For the current light BLE stack the main image must fit below `0x080D7000`, a budget of 880,640 bytes.
+
+## Hardware trials
+
+Back up the Flipper and SD card separately and keep a known-good official recovery package. For an authorised bench test, use **Install from file** in [qFlipper](https://flipperzero.one/update) with the `.tgz` updater. The build commands above leave the device untouched. A full update supplies the matching apps, plugins and animation resources. Verify migrated settings before relying on them.
 
 ## Credits and licence
 
-Flipper Renewed is GPL-3.0, like the firmwares it's built from. All credit for the code it inherits goes to the Momentum team (Next-Flip), the Unleashed team (DarkFlippers), Flipper Devices and the authors of the bundled apps; their histories are preserved in this repository.
+Flipper Renewed is GPL-3.0. Credit for inherited code belongs to the [Momentum team](https://github.com/Next-Flip/Momentum-Firmware), [Unleashed team](https://github.com/DarkFlippers/unleashed-firmware), [Flipper Devices](https://github.com/flipperdevices/flipperzero-firmware) and the authors of the bundled apps and libraries. Their histories and applicable licence notices remain in the source tree.
 
-Flipper Zero is a trademark of Flipper Devices Inc. Flipper Renewed is an independent project, not affiliated with or endorsed by Flipper Devices.
+Flipper Zero is a trademark of Flipper Devices Inc. Flipper Renewed is an independent project without affiliation or endorsement from Flipper Devices.

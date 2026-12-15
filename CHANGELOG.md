@@ -1,26 +1,25 @@
 # Flipper Renewed changelog
 
-## rnwd-dev (first development build)
+## rnwd-dev · development build
 
-### Merged
-- Unleashed `dev` (with every official `dev` commit) merged onto Momentum Pro. No feature from either is removed. See [MergeNotes](documentation/renewed/MergeNotes.md) for what came from where.
-- API 88.38: apps built for official firmware 1.5.x or Unleashed load without "app too new" warnings.
+### Integration and branding
 
-### Added
-- Battery Doctor (Settings > Power): average drain since unplugging, estimated time left, and one-press fixes for every setting that costs battery while asleep.
-- SWD in Sleep (Settings > System): debugging through sleep is now separate from Debug. Debug on its own no longer costs about four times the idle current.
-- [ESP] Backup & Restore (Apps > GPIO/ESP): back up an ESP board's whole flash to SD, checked against an MD5 from the chip, and restore it. No PC needed. See [EspTools](documentation/renewed/EspTools.md).
-- Unleashed APIs for apps: `canvas_draw_icon_bitmap`, `elements_scrollable_text_line_str`, `button_panel_reset_selection`, ISO15693 1-of-4/1-of-256 mode forcing.
+- Momentum Pro now includes Unleashed `ce5e7e0e3` with official `c13277cad` in its history. See the [integration decisions](documentation/renewed/MergeNotes.md).
+- The settings app appears as Renewed. The old Momentum name still resolves for existing shortcuts. API 88.38 is the build target. External apps still depend on compatible imports and data layouts.
+- The merge includes Archive and file browser fixes, on-demand plugin work and flash-resident AES tables. It retains the upstream GPL history and the pinned extra-app revision.
 
-### Changed
-- Branding: Flipper Renewed, version `rnwd-dev`. The Momentum settings app is now *Renewed*, with a new "R" menu icon. Main menus, keybinds and lock menu shortcuts saved by Momentum still find it.
-- AES tables (MIFARE Plus, Ultralight AES) live in flash: 2.6 KB more free RAM.
-- Unleashed's repository-management workflows (thread locking, labelling, milestone and template checks) are removed. Its build-and-flash-budget workflow stays.
+### Battery and reliability
 
-### Fixed (while merging)
-- Archive: reads past the end of the file list, NULL dereferences on empty or loading lists, settings shortcuts reading past a string's end, favourites wiped when a rewrite failed.
-- File browser: memcpy into a NULL icon when copying an item.
-- Sub-GHz: repeater timings, the GPS fix timeout, duplicate removal deleting the wrong record, a timer shared with the favourites timeout, history read without its lock.
+- Battery Doctor measures drain on battery and reports five settings. It distinguishes a missing gauge from USB input and asks before cutting GPIO 5 V.
+- Debugging during sleep has a separate persistent setting. Idle desktop animation timers pause after the display timeout by default. Users can opt back in.
+- The loader checks app stacks, shows asset extraction progress and handles several allocation failures. The GUI avoids temporary strings for fitting labels and repeated scratch allocations for in-memory icon decoding.
+- The complete level-up sequence is on SD. Two fallback frames remain in firmware. App launches and pack changes no longer require a persistent spinner to hold a replaced icon pointer.
+
+### ESP and verification
+
+- [ESP Backup & Restore](documentation/renewed/EspTools.md) stages backups on the SD card, checks readback and validates a complete image before erase. New backup names record the chip family and digest.
+- Host tests cover power, heap behaviour, decoding, the app loader and simulated ESP failures. The updater checker validates CRCs, radio placement, SD files and application metadata.
+- See the [review](documentation/renewed/Review.md) for limits and the [hardware checklist](documentation/renewed/TestPlan.md) for work still open.
 
 ---
 

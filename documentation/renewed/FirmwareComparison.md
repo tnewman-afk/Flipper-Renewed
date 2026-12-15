@@ -1,47 +1,17 @@
-# Why people pick each firmware, and what Flipper Renewed takes from each
+# Why people choose each firmware
 
-Flipper Renewed is built from three upstream firmwares. This page sums up why users choose
-each one, as a guide to what Renewed has to keep from all three.
+The trade-off is between a vendor-supported baseline, compatibility with upstream fixes and the amount of interface control. The projects describe what they ship. The [community discussion of firmware choices](https://www.reddit.com/r/flipperhacks/comments/1wngg4w/what_is_the_best_custom_firmware_for_flipper_zero/) provides examples of personal preferences. It cannot establish failure rates or an overall winner.
 
-| | Official (OFW) | Unleashed (UL) | Momentum (MNTM) |
-| --- | --- | --- | --- |
-| Maintainer | Flipper Devices | DarkFlippers | Next-Flip |
-| Status (Dec 2026) | Active, 1.5.1 (Oct 2026), API 88.2 | Active, `unlshd-097` (6 Dec 2026), API 88.37 | Frozen: last release `mntm-012` (31 Dec 2025), dev untouched since Aug 2026, API 87.1 |
-| Sub-GHz TX | Region locked | Extended ranges, no region lock | Region aware, with "Bypass Region" and "Extend Bands" settings |
-| Rolling-code remotes | Read only | Largest "Add Manually" list, many protocols | UL's list as of mid 2026 |
-| Customisation | Minimal | Moderate | Very high: asset packs, menu styles, lock screen, keybinds |
-| Bundled apps | Few | Optional extra pack | Large set (Momentum-Apps) |
-| Battery | Best (deep sleep tuned) | Close to OFW | Most battery complaints of the three |
+| Choice | Reasons to use it | What Renewed carries forward |
+| --- | --- | --- |
+| [Official firmware](https://github.com/flipperdevices/flipperzero-firmware) | Flipper Devices maintains the release process, documentation and reference SDK. It is a useful starting point when diagnosing a hardware or app issue. | The official changes already in the common history, deep sleep and the standard updater format. |
+| [Unleashed](https://github.com/DarkFlippers/unleashed-firmware) | Users who want the familiar interface with additional features value the continuing stream of fixes. Its development history also contains work on memory use and loading features on demand. | The integrated snapshot includes on-demand plugins and file handling changes. |
+| [Momentum](https://github.com/Next-Flip/Momentum-Firmware) | Asset packs, animation options, menus, shortcuts and a large bundled app set are strong reasons to choose it. The cost of a particular pack or workload varies. | The base, settings and menu conventions, the extra-app revision and the local Momentum Pro work. The visible settings app is called Renewed. |
 
-## Why people choose them
+## Decisions for Renewed
 
-**Official firmware.** It's stable and supported. It works with the official app catalog
-and mobile app without warnings, updates regularly, and has the best idle battery life.
-People leave it because it's region locked and has far fewer features.
+**Keep the existing user setup.** The local merge uses Momentum's lock menu and menu styles. Unleashed's separate Quick Settings panel and alternate menu implementation are absent. The [merge record](MergeNotes.md) lists the choices. Verifying the same app paths across builds covers packaging. It leaves behaviour and old user settings to check on a device.
 
-**Unleashed.** It keeps close to official behaviour while unlocking Sub-GHz and adding the
-biggest collection of rolling-code remotes for "Add Manually". It's actively developed with
-a steady stream of fixes, including recent memory and crash work (heap-aware Sub-GHz
-history, plugins loaded on demand, many unplug and NULL fixes). People leave it because it
-offers little customisation.
+**Measure the battery claim.** The [official standby test](https://blog.flipper.net/1-month-battery-life-with-firmware-update/) is useful for setting conditions. [Momentum issue 218](https://github.com/Next-Flip/Momentum-Firmware/issues/218) and [issue 242](https://github.com/Next-Flip/Momentum-Firmware/issues/242) are reports worth reproducing under controlled settings. They cannot tell us how long either firmware will last on a particular device. See the [measurement plan](Battery.md).
 
-**Momentum.** It's the most customisable and the most feature-rich: asset packs,
-animations, menu styles, keybinds, BadKB (Bluetooth BadUSB), GPS-tagged Sub-GHz captures,
-FindMy beacons, the Momentum settings app and a big bundled app set. People leave it over
-battery drain and crashes, and because development has stopped, so new fixes and protocols
-no longer arrive.
-
-## The Renewed approach
-
-1. **Base on Momentum.** Its user-facing features are kept and none are removed.
-2. **Merge Unleashed (which already contains all of official dev).** This brings every
-   protocol, fix and app it added. Where the two firmwares implement the same thing
-   differently, Renewed keeps one implementation and ports the other's fixes into it. The
-   per-area decisions are listed in [MergeNotes.md](MergeNotes.md).
-3. **Fix what drives people away from Momentum**: battery drain, out-of-memory crashes and
-   stale protocols. See [Battery.md](Battery.md) and [MergeNotes.md](MergeNotes.md).
-4. **Stay compatible.** API 88.38 (above official 88.2 and Unleashed 88.37), so apps built
-   for official or Unleashed load without "app too new" warnings.
-
-Sources: the three repositories' history and the Momentum issue tracker (battery reports
-#112, #218, #220, #242; crash reports #555, #564, #567, #592, #593, #598, #608 and others).
+**Track compatibility by revision.** The local snapshot uses SDK API 88.38. Matching a major version alone cannot ensure every imported symbol is present or that private structures have identical layouts. Build against this SDK when possible. The [review](Review.md) records the source pins and known gaps.

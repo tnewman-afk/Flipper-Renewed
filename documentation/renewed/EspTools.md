@@ -1,37 +1,28 @@
-# ESP boards without a computer
+# ESP boards from the Flipper
 
-The usual way to change what's on an ESP32 module (the Wi-Fi Devboard, Marauder boards and so on) is to plug it into a PC. Flipper Renewed covers the whole job from the Flipper:
+**Hardware verification is pending.** Use a spare board you own with a known-good recovery image and an independent backup. A restore erases the entire target flash, including settings and user data. Treat image files as private.
 
-| Step | App | Where |
+Both tools live in **Apps → GPIO → ESP** on the SD card. **ESP Flasher** is the existing app for installing a compatible board image. **Backup & Restore** saves and restores a whole flash image directly from the Flipper. The latter expects an exact-size image, so a standalone application binary is unsuitable. Neither tool can make an incompatible image boot.
+
+## Connection
+
+Use the board maker's power instructions and the [Flipper GPIO guide](https://docs.flipper.net/zero/gpio-and-modules). For a discrete UART connection, use a common ground and [3.3 V logic](https://docs.flipper.net/zero/development/hardware/tech-specs). Never feed 5 V into a serial signal pin. Select the matching ESP UART under **Renewed → Protocols → GPIO**.
+
+| Port | Flipper TX to board RX | Flipper RX from board TX |
 | --- | --- | --- |
-| Save what's on the board now | **[ESP] Backup & Restore** (new in Renewed) | Apps > GPIO/ESP |
-| Flash Marauder, Blackmagic, FlipperHTTP or Wardriver | **[ESP] ESP Flasher > Quick Flash** (Momentum) | Apps > GPIO/ESP |
-| Put the original firmware back | **[ESP] Backup & Restore** | Apps > GPIO/ESP |
+| USART | 13 | 14 |
+| LPUART | 15 | 16 |
 
-The ESP Flasher ships with the firmware images it needs, so none of this downloads anything.
+Use the board's documented ROM download mode before each job. On boards with BOOT and RESET, this commonly means holding BOOT, tapping RESET and then releasing BOOT. See [Espressif's boot mode guide](https://docs.espressif.com/projects/esptool/en/latest/esp32s2/advanced-topics/boot-mode-selection.html). The app does not drive those control lines.
 
-## Connecting
+## What gets checked
 
-- The ESP's TX/RX go to Flipper pins 13/14 (USART), or to 15/16 if the ESP UART is set to LPUART in the Renewed settings app under Protocols > GPIO. The Wi-Fi Devboard plugs straight in.
-- If the board is powered from the 5 V pin, turn on 5V in the GPIO app.
-- **Download mode:** hold BOOT, tap RESET, let go of BOOT. The app doesn't try to do this through GPIO pins: boards wire it differently, and those pins are shared with modules such as the CC1101.
+1. **Detect Board** asks the ROM for chip information. A recognised chip name is insufficient to establish support for all read, erase and write operations. The target must report a usable flash size.
+2. **Back Up Firmware** streams data into a new `.part` file in `SD/apps_data/esp_backup`. It syncs and closes the file, reopens it and checks the contents. Where supported it also compares the ROM's flash digest. The ESP8266 path reports an SD check only. A successful job publishes a `.bin` file. A cancelled job attempts to remove only its own temporary file. Power loss can leave a partial file behind.
+3. Keep the `RN1_<chip>_<MAC suffix>_<timestamp>_<MD5>.bin` name intact. **Restore Backup** checks the size against detected flash and reads the whole file before erase. For an RN1 image it compares the recorded chip family and checksum. The MAC suffix is a label. It does not bind the file to an individual board.
+4. Legacy full-size files remain selectable with a warning. They lack a saved digest and family check. Renaming a new file to remove the RN1 prefix gives up those checks. A checksum catches many accidental errors. It cannot establish who created an image.
+5. After writing, supported targets compare the ROM digest against the preflight image. ESP8266 lacks that final chip check. Keep the board powered throughout. **A cancellation or failure after erase can leave the board unbootable.** Use its documented recovery process with a known-good image before relying on it again.
 
-## ESP Backup & Restore
+The app uses the ROM path in the vendored [Espressif serial flasher](https://github.com/espressif/esp-serial-flasher). Flash protection, encryption and ROM capabilities vary. Follow [Espressif's board-specific guidance](https://docs.espressif.com/projects/esptool/en/latest/esp32s2/esptool/basic-commands.html). Do not rely on a readback as the only recovery copy for a protected device.
 
-- **Detect Board:** shows the chip (ESP8266, ESP32, ESP32-S2/S3/C2/C3/C5/C6/H2/P4), flash size and MAC address.
-- **Back Up Firmware:** reads the whole flash into `SD/apps_data/esp_backup/<chip>_<MAC>_<date>.bin`. The chip then computes an MD5 of its flash, which must match the copy, otherwise the file is deleted. A backup that exists has therefore been checked. ESP8266 ROMs have no MD5 command, so their backups are saved as "not verified".
-- **Restore Backup:** pick a `.bin` and confirm. It erases and rewrites the flash from address 0, checks the MD5 on the chip, then starts the firmware.
-
-The app talks to the chip's ROM loader at 921600 baud (115200 on the ESP8266), so it doesn't upload a stub. Reading through the ROM goes 64 bytes at a time: a 4 MB board takes a few minutes to back up, and about a minute to restore.
-
-Back cancels at any point. A cancelled backup is deleted. A cancelled restore leaves the board without working firmware until you restore again or flash it.
-
-## Implementation notes
-
-- `applications/system/esp_backup`. It vendors Espressif's [esp-serial-flasher](https://github.com/espressif/esp-serial-flasher) 1.8.0 (Apache-2.0) under `lib/`, as Momentum's ESP Flasher does, with two fixes: reading or checksumming a region that ends at the last byte of flash was rejected by an off-by-one (`>=` where `>` was meant). The generated stub images are left out (ROM loader only), which keeps the app at about 14 KB of code.
-- The serial glue follows the ESP Flasher app by 0xchocolate (GPL-3.0). Receive goes through a stream buffer fed from the UART interrupt, and reads wait until all the bytes arrive or the deadline passes.
-- The expansion-module service is paused while the app runs, because it listens on the same UART.
-
-## Status
-
-Compiled and checked against the firmware API. **Not yet tested with a real ESP board.** See the [test plan](TestPlan.md).
+The host tests substitute storage and the chip interface. They check software decisions around failures. They cannot verify UART timing, power stability or a successful boot after writing.
