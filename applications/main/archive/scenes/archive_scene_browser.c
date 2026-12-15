@@ -7,6 +7,7 @@
 #include "archive/scenes/archive_scene.h"
 
 #include <desktop/desktop_i.h>
+#include <momentum/recents.h>
 
 #define TAG "ArchiveSceneBrowser"
 
@@ -149,6 +150,7 @@ static void archive_mount_disk_image(ArchiveBrowserView* browser, ArchiveFile_t*
 
 static void
     archive_run_in_app(ArchiveBrowserView* browser, ArchiveFile_t* selected, bool favorites) {
+    recents_add(furi_string_get_cstr(selected->path));
     Loader* loader = furi_record_open(RECORD_LOADER);
 
     const char* app_name = archive_get_flipper_app_name(selected->type);

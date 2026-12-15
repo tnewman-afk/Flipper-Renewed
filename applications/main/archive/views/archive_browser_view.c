@@ -25,7 +25,7 @@ static const char* ArchiveTabNames[] = {
     [ArchiveTabBrowser] = "Browser",
 };
 
-static const Icon* ArchiveItemIcons[] = {
+const Icon* const ArchiveItemIcons[] = {
     [ArchiveFileTypeIButton] = &I_ibutt_10px,
     [ArchiveFileTypeNFC] = &I_Nfc_10px,
     [ArchiveFileTypeSubGhz] = &I_sub1_10px,

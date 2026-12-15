@@ -30,8 +30,12 @@ typedef enum {
     MenuStyleCompact,
     MenuStyleMNTM,
     MenuStyleCoverFlow,
+    MenuStyleRibbon,
     MenuStyleCount,
 } MenuStyle;
+
+// Bumped when Flipper Renewed changes a default that existing settings should pick up once
+#define RENEWED_UI_REVISION 1
 
 typedef enum {
     SpiDefault, // CS on pa4
@@ -105,6 +109,7 @@ typedef struct {
     ScreenFrameColor rpc_color_fg;
     ScreenFrameColor rpc_color_bg;
     bool animate_in_dark; // appended to keep all existing field offsets
+    uint32_t ui_revision; // appended: settings older than RENEWED_UI_REVISION get the new defaults
 } MomentumSettings;
 
 void momentum_settings_save(void);

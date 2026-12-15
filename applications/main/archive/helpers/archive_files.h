@@ -128,6 +128,10 @@ ARRAY_DEF(files_array, ArchiveFile_t)
 ALGO_DEF(files_array, ARRAY_OPLIST(files_array, M_OPL_ArchiveFile_t()))
 
 void archive_set_file_type(ArchiveFile_t* file, const char* path, bool is_folder, bool is_app);
+/** App name (or FAP path) that opens this type of file, NULL if none */
+const char* archive_get_flipper_app_name(ArchiveFileTypeEnum file_type);
+/** 10 px icon for each type of file */
+extern const Icon* const ArchiveItemIcons[];
 bool archive_get_items(void* context, const char* path);
 void archive_file_append(const char* path, const char* format, ...)
     _ATTRIBUTE((__format__(__printf__, 2, 3)));

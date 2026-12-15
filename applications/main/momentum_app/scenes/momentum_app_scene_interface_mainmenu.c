@@ -22,8 +22,9 @@ const char* const menu_style_names[MenuStyleCount] = {
     "Vertical",
     "C64",
     "Compact",
-    "MNTM",
+    "Dashboard",
     "CoverFlow",
+    "Ribbon",
 };
 static void momentum_app_scene_interface_mainmenu_menu_style_changed(VariableItem* item) {
     MomentumApp* app = variable_item_get_context(item);

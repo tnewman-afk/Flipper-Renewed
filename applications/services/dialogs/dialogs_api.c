@@ -3,6 +3,7 @@
 #include <assets_icons.h>
 #include <storage/storage.h>
 #include <momentum/momentum.h>
+#include <momentum/recents.h>
 
 /****************** File browser ******************/
 
@@ -60,6 +61,9 @@ bool dialog_file_browser_show(
 
     furi_record_close(RECORD_STORAGE);
     furi_string_free(base_path);
+
+    // What people pick to open is what the Ribbon menu offers again
+    if(return_data.bool_value && result_path) recents_add(furi_string_get_cstr(result_path));
 
     return return_data.bool_value;
 }

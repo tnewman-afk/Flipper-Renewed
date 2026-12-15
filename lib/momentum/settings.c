@@ -1,4 +1,4 @@
-﻿#include "settings_i.h"
+#include "settings_i.h"
 
 #include <furi_hal.h>
 #include <rgb_backlight.h>
@@ -11,7 +11,7 @@ MomentumSettings momentum_settings = {
     .anim_speed = 100, // 100%
     .cycle_anims = 0, // Meta.txt
     .unlock_anims = false, // OFF
-    .menu_style = MenuStyleDsi, // DSi
+    .menu_style = MenuStyleRibbon, // Ribbon
     .lock_on_boot = true, // ON
     .bad_pins_format = false, // OFF
     .allow_locked_rpc_usb = false, // OFF
@@ -47,6 +47,7 @@ MomentumSettings momentum_settings = {
     .spoof_color = FuriHalVersionColorUnknown, // Real
     .rpc_color_fg = {{ScreenColorModeDefault, {.value = 0x000000}}}, // Default Black
     .rpc_color_bg = {{ScreenColorModeDefault, {.value = 0xFF8200}}}, // Default Orange
+    .ui_revision = RENEWED_UI_REVISION,
 };
 
 typedef enum {
@@ -122,6 +123,7 @@ static const struct {
     {setting_uint(rpc_color_fg, 0x000000, 0xFFFFFF)},
     {setting_uint(rpc_color_bg, 0x000000, 0xFFFFFF)},
     {setting_bool(animate_in_dark)},
+    {setting_uint(ui_revision, 0, UINT32_MAX)},
 };
 
 void momentum_settings_load(void) {
@@ -134,6 +136,7 @@ void momentum_settings_load(void) {
         bool val_bool;
 
         bool ok;
+        momentum_settings.ui_revision = 0; // A file written before revisions existed has none
         for(size_t entry_i = 0; entry_i < COUNT_OF(momentum_settings_entries); entry_i++) {
 #define entry momentum_settings_entries[entry_i]
             switch(entry.type) {
@@ -166,8 +169,13 @@ void momentum_settings_load(void) {
         }
 
         // The bundled pack was called Momentum before Flipper Renewed; the update removes it
-        if(!strcmp(momentum_settings.asset_pack, Momentum)) {
-            strlcpy(momentum_settings.asset_pack, Renewed, sizeof(momentum_settings.asset_pack));
+        if(!strcmp(momentum_settings.asset_pack, "Momentum")) {
+            strlcpy(momentum_settings.asset_pack, "Renewed", sizeof(momentum_settings.asset_pack));
+        }
+        // Revision 1 introduced the Ribbon menu: switch to it once, later choices are kept
+        if(momentum_settings.ui_revision < RENEWED_UI_REVISION) {
+            momentum_settings.menu_style = MenuStyleRibbon;
+            momentum_settings.ui_revision = RENEWED_UI_REVISION;
         }
 
         furi_string_free(val_str);

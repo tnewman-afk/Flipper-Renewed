@@ -1,10 +1,13 @@
 #include <gui/modules/menu.h>
+#include <gui/modules/menu_rows.h>
 #include <gui/modules/submenu.h>
 #include <assets_icons.h>
 #include <applications.h>
 #include <archive/helpers/archive_favorites.h>
+#include <archive/helpers/archive_files.h>
 #include <toolbox/run_parallel.h>
 #include <archive/helpers/archive_helpers_ext.h>
+#include <momentum/recents.h>
 
 #include "loader.h"
 #include "loader_i.h"
@@ -114,11 +117,24 @@ typedef struct {
 LIST_DEF(MenuAppList, MenuApp, M_POD_OPLIST)
 #define M_OPL_MenuAppList_t() LIST_OPLIST(MenuAppList)
 
+// A recent file listed under the app that opens it (Ribbon menu style)
+typedef struct {
+    uint32_t item;
+    char* label;
+    char* path;
+    const Icon* icon;
+    bool own_icon;
+} RibbonFile;
+
+#define RIBBON_FILES_PER_APP 3
+
 typedef struct {
     LoaderMenu* loader_menu;
     Menu* primary_menu;
     Submenu* settings_menu;
     MenuAppList_t apps_list;
+    RibbonFile ribbon[RECENTS_MAX];
+    size_t ribbon_count;
 } LoaderMenuApp;
 
 static void loader_menu_start(const char* name) {
@@ -261,6 +277,148 @@ bool loader_menu_load_fap_meta(
     return true;
 }
 
+/******************* Ribbon rows: what each app can open directly *******************/
+
+static const char* loader_menu_item_key(LoaderMenuApp* app, uint32_t index) {
+    if(index >= MenuAppList_size(app->apps_list)) return NULL;
+    const MenuApp* menu_app = MenuAppList_get(app->apps_list, index);
+    return menu_app->path ? menu_app->path : menu_app->name;
+}
+
+static RibbonFile* loader_menu_ribbon_file(LoaderMenuApp* app, uint32_t index, size_t row) {
+    for(size_t i = 0; i < app->ribbon_count; i++) {
+        if(app->ribbon[i].item == index && row-- == 0) return &app->ribbon[i];
+    }
+    return NULL;
+}
+
+static size_t loader_menu_rows_count(void* context, uint32_t index) {
+    LoaderMenuApp* app = context;
+    if(index == LoaderMenuIndexSettings) return FLIPPER_SETTINGS_APPS_COUNT;
+    size_t count = 0;
+    for(size_t i = 0; i < app->ribbon_count; i++)
+        count += app->ribbon[i].item == index;
+    return count;
+}
+
+static void loader_menu_rows_get(
+    void* context,
+    uint32_t index,
+    size_t row,
+    const char** label,
+    const Icon** icon) {
+    LoaderMenuApp* app = context;
+    if(index == LoaderMenuIndexSettings) {
+        *label = FLIPPER_SETTINGS_APPS[row].name;
+        *icon = &I_ButtonRight_4x7;
+    } else {
+        RibbonFile* file = loader_menu_ribbon_file(app, index, row);
+        furi_check(file);
+        *label = file->label;
+        *icon = file->icon;
+    }
+}
+
+static void loader_menu_rows_select(void* context, uint32_t index, size_t row) {
+    LoaderMenuApp* app = context;
+    if(index == LoaderMenuIndexSettings) {
+        loader_menu_settings_menu_callback(NULL, InputTypeShort, row);
+    } else {
+        RibbonFile* file = loader_menu_ribbon_file(app, index, row);
+        if(file) run_with_default_app(file->path);
+    }
+}
+
+static bool loader_menu_rows_lists_files(void* context, uint32_t index) {
+    LoaderMenuApp* app = context;
+    if(index == LoaderMenuIndexApplications) return true;
+    const char* key = loader_menu_item_key(app, index);
+    for(ArchiveFileTypeEnum type = 0; key && type < ArchiveFileTypeUnknown; type++) {
+        const char* owner = archive_get_flipper_app_name(type);
+        if(owner && !strcmp(owner, key)) return true;
+    }
+    return false;
+}
+
+static const MenuRowsProvider loader_menu_rows = {
+    .count = loader_menu_rows_count,
+    .get = loader_menu_rows_get,
+    .select = loader_menu_rows_select,
+    .lists_files = loader_menu_rows_lists_files,
+};
+
+typedef struct {
+    LoaderMenuApp* app;
+    Storage* storage;
+    ArchiveFile_t file;
+    FuriString* text;
+} RibbonScan;
+
+static bool loader_menu_ribbon_scan(const char* path, void* context) {
+    RibbonScan* scan = context;
+    LoaderMenuApp* app = scan->app;
+    if(app->ribbon_count >= COUNT_OF(app->ribbon)) return false;
+    if(!storage_file_exists(scan->storage, path)) return true;
+
+    // The type comes from the path stored in the file entry, as in run_with_default_app()
+    furi_string_set(scan->file.path, path);
+    archive_set_file_type(&scan->file, path, false, false);
+    uint32_t item = LoaderMenuIndexApplications;
+    if(scan->file.type != ArchiveFileTypeApplication) {
+        const char* owner = archive_get_flipper_app_name(scan->file.type);
+        bool found = false;
+        for(size_t i = 0; owner && !found && i < MenuAppList_size(app->apps_list); i++) {
+            if(!strcmp(loader_menu_item_key(app, i), owner)) {
+                item = i;
+                found = true;
+            }
+        }
+        if(!found) return true;
+    }
+    if(loader_menu_rows_count(app, item) >= RIBBON_FILES_PER_APP) return true;
+
+    RibbonFile* file = &app->ribbon[app->ribbon_count++];
+    file->item = item;
+    file->path = strdup(path);
+    file->icon = ArchiveItemIcons[scan->file.type];
+    file->own_icon = false;
+    furi_string_set(scan->text, path);
+    const Icon* fap_icon;
+    if(item == LoaderMenuIndexApplications &&
+       loader_menu_load_fap_meta(scan->storage, scan->text, scan->text, &fap_icon)) {
+        // Apps are listed by their own name and icon
+        file->icon = fap_icon;
+        file->own_icon = true;
+    } else {
+        path_extract_filename_no_ext(path, scan->text);
+    }
+    file->label = strdup(furi_string_get_cstr(scan->text));
+    return true;
+}
+
+static void loader_menu_build_ribbon(LoaderMenuApp* app, Storage* storage) {
+    RibbonScan scan = {.app = app, .storage = storage, .text = furi_string_alloc()};
+    ArchiveFile_t_init(&scan.file);
+    recents_foreach(loader_menu_ribbon_scan, &scan);
+    ArchiveFile_t_clear(&scan.file);
+    furi_string_free(scan.text);
+    menu_set_rows_provider(app->primary_menu, &loader_menu_rows, app);
+}
+
+static void loader_menu_free_ribbon(LoaderMenuApp* app) {
+    for(size_t i = 0; i < app->ribbon_count; i++) {
+        RibbonFile* file = &app->ribbon[i];
+        if(file->own_icon) {
+            free((void*)file->icon->frames[0]);
+            free((void*)file->icon->frames);
+            free((void*)file->icon);
+        }
+        free(file->label);
+        free(file->path);
+    }
+    app->ribbon_count = 0;
+}
+
 static void loader_menu_find_add_app(LoaderMenuApp* app, Storage* storage, FuriString* line) {
     const char* name = NULL;
     const Icon* icon = NULL;
@@ -336,6 +494,7 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
                 app, FLIPPER_EXTERNAL_APPS[i].name, FLIPPER_EXTERNAL_APPS[i].icon, NULL);
         }
     }
+    loader_menu_build_ribbon(app, storage);
     furi_string_free(line);
     stream_free(stream);
     furi_record_close(RECORD_STORAGE);
@@ -375,6 +534,7 @@ static void loader_menu_build_submenu(LoaderMenuApp* app, LoaderMenu* loader_men
 static LoaderMenuApp* loader_menu_app_alloc(LoaderMenu* loader_menu) {
     LoaderMenuApp* app = malloc(sizeof(LoaderMenuApp));
     app->loader_menu = loader_menu;
+    app->ribbon_count = 0;
 
     // Primary menu
     if(!app->loader_menu->settings_only) {
@@ -404,6 +564,7 @@ static void loader_menu_app_free(LoaderMenuApp* app) {
     if(!app->loader_menu->settings_only) {
         app->loader_menu->selected_primary = menu_get_selected_item(app->primary_menu);
         menu_free(app->primary_menu);
+        loader_menu_free_ribbon(app);
         for
             M_EACH(menu_app, app->apps_list, MenuAppList_t) {
                 // Path only set for FAPs, if unset then name and

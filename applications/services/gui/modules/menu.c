@@ -1,4 +1,5 @@
 #include "menu.h"
+#include "menu_rows.h"
 
 #include "locale/locale.h"
 #include <gui/elements.h>
@@ -38,7 +39,15 @@ typedef struct {
 
     size_t scroll_counter;
     size_t vertical_offset;
+
+    // Ribbon: rows under the selected item, row 0 being the item itself
+    const MenuRowsProvider* rows;
+    void* rows_context;
+    size_t row;
+    size_t row_scroll;
 } MenuModel;
+
+#define RIBBON_ROWS 4
 
 static void menu_process_up(Menu* menu);
 static void menu_process_down(Menu* menu);
@@ -107,6 +116,85 @@ static size_t menu_scroll_counter(MenuModel* model, bool selected) {
         scroll_counter--;
     }
     return scroll_counter;
+}
+
+static size_t menu_ribbon_rows(MenuModel* model, MenuItem* item) {
+    return 1 + (model->rows ? model->rows->count(model->rows_context, item->index) : 0);
+}
+
+// Ribbon: apps run left and right, what the selected app can open runs down
+static void menu_draw_ribbon(Canvas* canvas, MenuModel* model, FuriString* name) {
+    const size_t count = MenuItemArray_size(model->items);
+    MenuItem* item = MenuItemArray_get(model->items, model->position);
+
+    // Neighbours peek in from both edges, the selected app is named in the pill
+    if(count > 1) {
+        menu_centered_icon(
+            canvas, MenuItemArray_get(model->items, (model->position + count - 1) % count), -2, 1, 14, 14);
+        menu_centered_icon(
+            canvas, MenuItemArray_get(model->items, (model->position + 1) % count), 115, 1, 14, 14);
+    }
+    canvas_draw_rbox(canvas, 15, 0, 98, 17, 4);
+    canvas_set_color(canvas, ColorWhite);
+    menu_centered_icon(canvas, item, 19, 1, 14, 14);
+    canvas_set_font(canvas, FontPrimary);
+    menu_get_name(item, name, false);
+    elements_scrollable_text_line(
+        canvas, 37, 12, 73, name, menu_scroll_counter(model, model->row == 0), false);
+    canvas_set_color(canvas, ColorBlack);
+
+    const size_t total = menu_ribbon_rows(model, item);
+    const bool bar = total > RIBBON_ROWS;
+    canvas_set_font(canvas, FontSecondary);
+    for(size_t i = 0; i < RIBBON_ROWS && model->row_scroll + i < total; i++) {
+        const size_t row = model->row_scroll + i;
+        const int32_t y = 19 + i * 11;
+        const char* label = "Open";
+        const Icon* icon = &I_Ok_btn_9x9;
+        if(row) model->rows->get(model->rows_context, item->index, row - 1, &label, &icon);
+        const bool selected = row == model->row;
+        if(selected) {
+            canvas_draw_rbox(canvas, 0, y, bar ? 123 : 128, 11, 3);
+            canvas_set_color(canvas, ColorWhite);
+        }
+        if(icon) {
+            canvas_draw_icon(
+                canvas,
+                2 + (11 - icon_get_width(icon)) / 2,
+                y + (12 - icon_get_height(icon)) / 2,
+                icon);
+        }
+        furi_string_set(name, label);
+        elements_scrollable_text_line(
+            canvas, 16, y + 9, bar ? 105 : 110, name, menu_scroll_counter(model, selected && row), false);
+        canvas_set_color(canvas, ColorBlack);
+    }
+    if(bar) elements_scrollbar_pos(canvas, 127, 19, 45, model->row, total);
+
+    if(total == 1) {
+        // Nothing to list yet: teach the two directions instead
+        canvas_set_font(canvas, FontBatteryPercent);
+        canvas_draw_icon(canvas, 16, 36, &I_ButtonLeft_4x7);
+        canvas_draw_icon(canvas, 22, 36, &I_ButtonRight_4x7);
+        canvas_draw_str(canvas, 31, 43, "OTHER APPS");
+        if(model->rows && model->rows->lists_files(model->rows_context, item->index)) {
+            canvas_draw_icon(canvas, 17, 49, &I_ButtonUp_7x4);
+            canvas_draw_icon(canvas, 17, 54, &I_ButtonDown_7x4);
+            canvas_draw_str(canvas, 31, 57, "FILES YOU OPEN");
+        }
+    }
+}
+
+static void menu_ribbon_move_row(MenuModel* model, int8_t delta) {
+    if(!MenuItemArray_size(model->items)) return;
+    const size_t total = menu_ribbon_rows(model, MenuItemArray_get(model->items, model->position));
+    model->row = (model->row + total + delta) % total;
+    if(model->row < model->row_scroll) {
+        model->row_scroll = model->row;
+    } else if(model->row >= model->row_scroll + RIBBON_ROWS) {
+        model->row_scroll = model->row - (RIBBON_ROWS - 1);
+    }
+    model->scroll_counter = 0;
 }
 
 static void menu_draw_callback(Canvas* canvas, void* _model) {
@@ -569,6 +657,9 @@ static void menu_draw_callback(Canvas* canvas, void* _model) {
 
             break;
         }
+        case MenuStyleRibbon:
+            menu_draw_ribbon(canvas, model, name);
+            break;
         default:
             break;
         }
@@ -738,6 +829,8 @@ void menu_reset(Menu* menu) {
 
             MenuItemArray_reset(model->items);
             model->position = 0;
+            model->row = 0;
+            model->row_scroll = 0;
         },
         true);
 }
@@ -751,6 +844,8 @@ static void menu_set_position(Menu* menu, uint32_t position) {
         {
             if(position < MenuItemArray_size(model->items) && position != model->position) {
                 model->scroll_counter = 0;
+                model->row = 0;
+                model->row_scroll = 0;
 
                 MenuItem* item = MenuItemArray_get(model->items, model->position);
                 icon_animation_stop(item->icon);
@@ -807,6 +902,8 @@ void menu_set_selected_item(Menu* menu, uint32_t index) {
             }
 
             model->position = position;
+            model->row = 0;
+            model->row_scroll = 0;
         },
         true);
 }
@@ -843,6 +940,9 @@ static void menu_process_up(Menu* menu) {
                 } else {
                     position = count - 1;
                 }
+                break;
+            case MenuStyleRibbon:
+                menu_ribbon_move_row(model, -1);
                 break;
 
             default:
@@ -886,6 +986,9 @@ static void menu_process_down(Menu* menu) {
                     position = 0;
                 }
                 break;
+            case MenuStyleRibbon:
+                menu_ribbon_move_row(model, 1);
+                break;
 
             default:
                 break;
@@ -920,6 +1023,7 @@ static void menu_process_left(Menu* menu) {
             case MenuStylePs4:
             case MenuStyleVertical:
             case MenuStyleCoverFlow:
+            case MenuStyleRibbon:
                 size_t vertical_offset = model->vertical_offset;
                 if(position > 0) {
                     position--;
@@ -985,6 +1089,7 @@ static void menu_process_right(Menu* menu) {
             case MenuStylePs4:
             case MenuStyleVertical:
             case MenuStyleCoverFlow:
+            case MenuStyleRibbon:
                 size_t vertical_offset = model->vertical_offset;
                 if(position < count - 1) {
                     position++;
@@ -1022,16 +1127,40 @@ static void menu_process_right(Menu* menu) {
 
 static void menu_process_ok(Menu* menu) {
     MenuItem* item = NULL;
+    const MenuRowsProvider* rows = NULL;
+    void* rows_context = NULL;
+    size_t row = 0;
     with_view_model(
         menu->view,
         MenuModel * model,
         {
             if(MenuItemArray_size(model->items)) {
                 item = MenuItemArray_get(model->items, model->position);
+                if(momentum_settings.menu_style == MenuStyleRibbon) {
+                    rows = model->rows;
+                    rows_context = model->rows_context;
+                    row = model->row;
+                }
             }
         },
         true);
-    if(item && item->callback) {
+    if(item && row && rows) {
+        rows->select(rows_context, item->index, row - 1);
+    } else if(item && item->callback) {
         item->callback(item->callback_context, item->index);
     }
+}
+
+void menu_set_rows_provider(Menu* menu, const MenuRowsProvider* provider, void* context) {
+    furi_check(menu);
+    with_view_model(
+        menu->view,
+        MenuModel * model,
+        {
+            model->rows = provider;
+            model->rows_context = context;
+            model->row = 0;
+            model->row_scroll = 0;
+        },
+        true);
 }
