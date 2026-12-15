@@ -19,6 +19,12 @@
 // helpers
 
 static const char* loader_find_external_application_by_name(const char* app_name) {
+    // The settings app was "Momentum" before Flipper Renewed: keybinds, scripts and the mobile
+    // app may still start it by that name
+    if(strcmp(app_name, "Momentum") == 0) {
+        app_name = "Renewed";
+    }
+
     for(size_t i = 0; i < FLIPPER_EXTERNAL_APPS_COUNT; i++) {
         if(strcmp(FLIPPER_EXTERNAL_APPS[i].name, app_name) == 0) {
             return FLIPPER_EXTERNAL_APPS[i].path;

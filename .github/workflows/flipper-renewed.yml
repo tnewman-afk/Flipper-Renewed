@@ -1,4 +1,4 @@
-name: Momentum Pro
+name: Flipper Renewed
 on:
   push:
     branches: [dev]
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: momentum-pro-${{ github.ref }}
+  group: flipper-renewed-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
         run: ./fbt updater_package -j4
       - uses: actions/upload-artifact@v4
         with:
-          name: momentum-pro-f7-${{ github.sha }}
+          name: flipper-renewed-f7-${{ github.sha }}
           path: |
             dist/f7-*/**/*.tgz
             dist/f7-*/**/*.zip

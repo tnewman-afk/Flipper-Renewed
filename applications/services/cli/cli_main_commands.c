@@ -138,7 +138,10 @@ void cli_command_src(PipeSide* pipe, FuriString* args, void* context) {
     UNUSED(args);
     UNUSED(context);
 
-    printf("https://github.com/Next-Flip/Momentum-Firmware");
+    printf("Flipper Renewed, built from:\r\n"
+           "https://github.com/Next-Flip/Momentum-Firmware\r\n"
+           "https://github.com/DarkFlippers/unleashed-firmware\r\n"
+           "https://github.com/flipperdevices/flipperzero-firmware");
 }
 
 #define CLI_COMMAND_LOG_RING_SIZE   2048
