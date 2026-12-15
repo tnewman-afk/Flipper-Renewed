@@ -23,7 +23,9 @@ typedef enum {
     ArchiveFileTypeMag,
     ArchiveFileTypeCrossRemote,
     ArchiveFileTypePicopass,
+    ArchiveFileTypePhone,
     ArchiveFileTypeU2f,
+    ArchiveFileTypeT5577,
     ArchiveFileTypeUpdateManifest,
     ArchiveFileTypeApplication,
     ArchiveFileTypeJS,
@@ -33,7 +35,9 @@ typedef enum {
     ArchiveFileTypeSetting,
     ArchiveFileTypeProtoPirate,
     ArchiveFileTypeUnknown,
+    // Tab filters naming more than one kind of file: nothing any file is
     ArchiveFileTypeAppOrJs,
+    ArchiveFileTypeRfidOrT5577,
     ArchiveFileTypeLoading,
 } ArchiveFileTypeEnum;
 
@@ -72,11 +76,14 @@ static void ArchiveFile_t_init_set(ArchiveFile_t* obj, const ArchiveFile_t* src)
 static void ArchiveFile_t_set(ArchiveFile_t* obj, const ArchiveFile_t* src) {
     furi_string_set(obj->path, src->path);
     obj->type = src->type;
+    // Overwriting the pointer leaked the icon obj already had
+    if(obj->custom_icon_data) {
+        free(obj->custom_icon_data);
+        obj->custom_icon_data = NULL;
+    }
     if(src->custom_icon_data) {
         obj->custom_icon_data = malloc(FAP_MANIFEST_MAX_ICON_SIZE);
         memcpy(obj->custom_icon_data, src->custom_icon_data, FAP_MANIFEST_MAX_ICON_SIZE);
-    } else {
-        obj->custom_icon_data = NULL;
     }
     furi_string_set(obj->custom_name, src->custom_name);
     obj->fav = src->fav;

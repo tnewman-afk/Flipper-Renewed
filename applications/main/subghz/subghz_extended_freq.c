@@ -25,6 +25,16 @@ static int32_t subghz_extended_freq_apply(void* context) {
     furi_hal_subghz_set_extended_range(is_extended_i);
     furi_hal_subghz_set_bypass_region(is_bypassed);
 
+    // Sub-GHz's "Ext Amp & LEDs" (radio settings, debug mode), applied at boot so every app
+    // that drives the external module honours it, not just Sub-GHz. One key read straight
+    // from its settings file, rather than linking the whole settings loader into firmware
+    bool leds_and_amp = true;
+    if(flipper_format_file_open_existing(file, EXT_PATH("subghz/assets/last_subghz.settings"))) {
+        flipper_format_read_bool(file, "LedAndPowerAmp", &leds_and_amp, 1);
+        flipper_format_file_close(file);
+    }
+    furi_hal_subghz_set_ext_leds_and_amp(leds_and_amp);
+
     flipper_format_free(file);
     furi_record_close(RECORD_STORAGE);
     return 0;

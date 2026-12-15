@@ -691,3 +691,15 @@ void canvas_remove_framebuffer_callback(
     CanvasCallbackPairArray_remove_val(canvas->canvas_callback_pair, p);
     canvas_unlock(canvas);
 }
+
+void canvas_draw_icon_bitmap(
+    Canvas* canvas,
+    uint8_t x,
+    uint8_t y,
+    int16_t w,
+    int16_t h,
+    const Icon* icon) {
+    furi_check(icon);
+    if(w <= 0 || h <= 0) return;
+    canvas_draw_bitmap(canvas, x, y, w, h, icon_get_frame_data(icon, 0));
+}

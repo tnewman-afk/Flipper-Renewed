@@ -11,8 +11,16 @@ void subghz_scene_show_gps_draw_satellites(void* context) {
         latitude = subghz_txrx_get_latitude(subghz->txrx);
         longitude = subghz_txrx_get_longitude(subghz->txrx);
     } else {
-        latitude = subghz_history_get_latitude(subghz->history, subghz->idx_menu_chosen);
-        longitude = subghz_history_get_longitude(subghz->history, subghz->idx_menu_chosen);
+        // RX keeps adding to the list underneath this screen, see history_mutex
+        furi_mutex_acquire(subghz->history_mutex, FuriWaitForever);
+        if(subghz->idx_menu_chosen < subghz_history_get_item(subghz->history)) {
+            latitude = subghz_history_get_latitude(subghz->history, subghz->idx_menu_chosen);
+            longitude = subghz_history_get_longitude(subghz->history, subghz->idx_menu_chosen);
+        } else {
+            latitude = NAN;
+            longitude = NAN;
+        }
+        furi_mutex_release(subghz->history_mutex);
     }
     FuriString* text_str = furi_string_alloc_printf(
         "Captured at: %f,\r\n"
@@ -24,7 +32,8 @@ void subghz_scene_show_gps_draw_satellites(void* context) {
     if(subghz->gps) {
         DateTime datetime;
         furi_hal_rtc_get_datetime(&datetime);
-        if((datetime.second - subghz->gps->fix_second) > 15) {
+        // Seconds of the minute only, wrapped: the fix time is UTC and the clock is local
+        if(((datetime.second + 60 - subghz->gps->fix_second) % 60) > 15) {
             subghz->gps->latitude = NAN;
             subghz->gps->longitude = NAN;
             subghz->gps->satellites = 0;

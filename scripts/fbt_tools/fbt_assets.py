@@ -1,7 +1,6 @@
 import os
-import subprocess
+import re
 
-from ansi.color import fg
 from SCons.Action import Action
 from SCons.Builder import Builder
 from SCons.Errors import StopError
@@ -127,54 +126,32 @@ def _packs_emitter(target, source, env):
     return target, source
 
 
-def __invoke_git(args, source_dir):
-    cmd = ["git"]
-    cmd.extend(args)
-    return (
-        subprocess.check_output(cmd, cwd=source_dir, stderr=subprocess.STDOUT)
-        .strip()
-        .decode()
-    )
+_PROTO_CHANGELOG_VERSION = re.compile(r"^##\s*\[(\d+)\.(\d+)\]")
 
 
 def _proto_ver_generator(target, source, env):
+    # Flipper Renewed vendors assets/protobuf (Momentum's and Unleashed's forks merged)
+    # instead of tracking one fork as a submodule, so there are no protobuf git tags to
+    # describe - and `git describe` there would answer with the firmware's own tags.
+    # The newest "## [major.minor]" heading of the vendored Changelog is the version.
     target_file = target[0]
-    src_dir = source[0].dir.abspath
+    changelog_path = source[0].abspath
 
-    def fetch(unshallow=False):
-        git_args = ["fetch", "--tags"]
-        if unshallow:
-            git_args.append("--unshallow")
+    version = None
+    with open(changelog_path, "rt", encoding="utf-8") as changelog:
+        for line in changelog:
+            if match := _PROTO_CHANGELOG_VERSION.match(line):
+                version = match.groups()
+                break
 
-        try:
-            __invoke_git(git_args, source_dir=src_dir)
-        except (subprocess.CalledProcessError, EnvironmentError):
-            # Not great, not terrible
-            print(fg.boldred("Git: fetch failed"))
+    if not version:
+        raise StopError(f"No '## [major.minor]' heading in {changelog_path}")
 
-    def describe():
-        try:
-            return __invoke_git(
-                ["describe", "--tags", "--abbrev=0"],
-                source_dir=src_dir,
-            )
-        except (subprocess.CalledProcessError, EnvironmentError):
-            return None
-
-    fetch()
-    git_describe = describe()
-    if not git_describe:
-        fetch(unshallow=True)
-        git_describe = describe()
-
-    if not git_describe:
-        raise StopError("Failed to process git tags for protobuf versioning")
-
-    git_major, git_minor = git_describe.split(".")
+    proto_major, proto_minor = version
     version_file_data = (
         "#pragma once",
-        f"#define PROTOBUF_MAJOR_VERSION {git_major}",
-        f"#define PROTOBUF_MINOR_VERSION {git_minor}",
+        f"#define PROTOBUF_MAJOR_VERSION {proto_major}",
+        f"#define PROTOBUF_MINOR_VERSION {proto_minor}",
         "",
     )
     with open(str(target_file), "wt") as file:

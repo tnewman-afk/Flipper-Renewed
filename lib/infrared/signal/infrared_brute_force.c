@@ -99,7 +99,9 @@ InfraredErrorCode infrared_brute_force_calculate_messages_ex(
     bool ignore_unknown_buttons) {
     furi_check(brute_force);
     furi_assert(!brute_force->is_started);
-    furi_assert(brute_force->db_filename);
+    // A check, not an assert: on a release build a missing filename would reach
+    // flipper_format_buffered_file_open_existing() as NULL
+    furi_check(brute_force->db_filename);
     InfraredErrorCode error = InfraredErrorCodeNone;
 
     Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -138,13 +140,19 @@ InfraredErrorCode infrared_brute_force_calculate_messages_ex(
             break;
         }
 
-        bool signal_valid = false;
         uint32_t auto_detect_button_index = 0;
         while(infrared_signal_read_name(ff, signal_name) == InfraredErrorCodeNone) {
-            size_t signal_start = flipper_format_tell(ff);
+            const size_t signal_start = flipper_format_tell(ff);
+
             error = infrared_signal_read_body(signal, ff);
-            signal_valid = (!INFRARED_ERROR_PRESENT(error)) && infrared_signal_is_valid(signal);
-            if(!signal_valid) break;
+            if(INFRARED_ERROR_PRESENT(error)) break;
+
+            // read_body() rejects everything is_valid() catches; kept so that a reader which
+            // one day does not cannot put an unvalidated position into the dictionary
+            if(!infrared_signal_is_valid(signal)) {
+                error = InfraredErrorCodeSignalRawIsInvalid;
+                break;
+            }
 
             InfraredBruteForceRecord* record =
                 InfraredBruteForceRecordDict_get(brute_force->records, signal_name);
@@ -155,16 +163,17 @@ InfraredErrorCode infrared_brute_force_calculate_messages_ex(
                         auto_detect_button_index++,
                         furi_string_get_cstr(signal_name));
                     record = InfraredBruteForceRecordDict_get(brute_force->records, signal_name);
-                } else if(ignore_unknown_buttons) {
-                    continue;
                 } else {
-                    FURI_LOG_E(TAG, "Unknown signal name: %s", furi_string_get_cstr(signal_name));
-                    furi_crash("Unknown signal name");
+                    // A database holds names the caller never asked for; those are not ours to
+                    // collect. Skipped rather than fatal, whatever ignore_unknown_buttons says:
+                    // a user's own library file must not be able to crash the Flipper
+                    UNUSED(ignore_unknown_buttons);
+                    FURI_LOG_D(TAG, "Skipping %s", furi_string_get_cstr(signal_name));
+                    continue;
                 }
             }
             SignalPositionArray_push_back(record->signals, signal_start);
         }
-        if(!signal_valid) break;
     } while(false);
 
     infrared_signal_free(signal);
@@ -232,8 +241,12 @@ void infrared_brute_force_stop(InfraredBruteForce* brute_force) {
     furi_record_close(RECORD_STORAGE);
 }
 
-bool infrared_brute_force_send(InfraredBruteForce* brute_force, uint32_t signal_index) {
+bool infrared_brute_force_load_signal(
+    InfraredBruteForce* brute_force,
+    uint32_t signal_index,
+    InfraredSignal* signal) {
     furi_check(brute_force);
+    furi_check(signal);
     furi_assert(brute_force->is_started);
 
     if(signal_index >= SignalPositionArray_size(brute_force->current_record.signals)) return false;
@@ -243,8 +256,19 @@ bool infrared_brute_force_send(InfraredBruteForce* brute_force, uint32_t signal_
     if(!flipper_format_seek(brute_force->ff, signal_start, FlipperFormatOffsetFromStart))
         return false;
 
-    if(INFRARED_ERROR_PRESENT(
-           infrared_signal_read_body(brute_force->current_signal, brute_force->ff)))
+    return !INFRARED_ERROR_PRESENT(infrared_signal_read_body(signal, brute_force->ff));
+}
+
+const char* infrared_brute_force_get_current_record_name(const InfraredBruteForce* brute_force) {
+    furi_check(brute_force);
+    return furi_string_get_cstr(brute_force->current_record_name);
+}
+
+bool infrared_brute_force_send(InfraredBruteForce* brute_force, uint32_t signal_index) {
+    furi_check(brute_force);
+    furi_assert(brute_force->is_started);
+
+    if(!infrared_brute_force_load_signal(brute_force, signal_index, brute_force->current_signal))
         return false;
 
     infrared_signal_transmit(brute_force->current_signal);
@@ -265,7 +289,10 @@ void infrared_brute_force_add_record(
 }
 
 void infrared_brute_force_reset(InfraredBruteForce* brute_force) {
+    furi_check(brute_force);
     furi_assert(!brute_force->is_started);
+    // Otherwise a caller that forgets to set it next time silently re-reads this database
+    brute_force->db_filename = NULL;
     InfraredBruteForceRecordDict_reset(brute_force->records);
 }
 

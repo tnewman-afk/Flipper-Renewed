@@ -83,7 +83,9 @@ SubGhzWorker* subghz_worker_alloc(void) {
     SubGhzWorker* instance = malloc(sizeof(SubGhzWorker));
 
     instance->thread =
-        furi_thread_alloc_ex("SubGhzWorker", 2048, subghz_worker_thread_callback, instance);
+        // 3 KB, not 2: every decoded signal runs the app's receive callback on this stack -
+        // history, the list view and, with Autosave on, a file write - on top of the decoders
+        furi_thread_alloc_ex("SubGhzWorker", 3072, subghz_worker_thread_callback, instance);
 
     instance->stream =
         furi_stream_buffer_alloc(sizeof(LevelDuration) * 4096, sizeof(LevelDuration));

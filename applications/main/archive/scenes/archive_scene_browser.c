@@ -10,6 +10,9 @@
 
 #define TAG "ArchiveSceneBrowser"
 
+// The phonebook entries the Phone tab lists are opened by the SIM800 app
+#define SIM800_APP_PATH EXT_PATH("apps/GPIO/sim800.fap")
+
 #define SCENE_STATE_DEFAULT      (0)
 #define SCENE_STATE_NEED_REFRESH (1)
 
@@ -43,8 +46,12 @@ const char* archive_get_flipper_app_name(ArchiveFileTypeEnum file_type) {
         return EXT_PATH("apps/Infrared/xremote.fap");
     case ArchiveFileTypePicopass:
         return EXT_PATH("apps/NFC/picopass.fap");
+    case ArchiveFileTypePhone:
+        return SIM800_APP_PATH;
     case ArchiveFileTypeU2f:
         return "U2F";
+    case ArchiveFileTypeT5577:
+        return T5577_APP_PATH;
     case ArchiveFileTypeUpdateManifest:
         return "UpdaterApp";
     case ArchiveFileTypeDiskImage:
@@ -151,9 +158,11 @@ static void
         furi_string_right(app_name, furi_string_search_char(app_name, '/', 1) + 1);
         size_t slash = furi_string_search_char(app_name, '/', 1);
         if(slash != FURI_STRING_FAILURE) {
+            // Split before the cut: furi_string_left() drops the args, and reading them back
+            // past the new terminator read whatever the buffer held there
+            FuriString* app_args = furi_string_alloc_set(app_name);
+            furi_string_right(app_args, slash + 1);
             furi_string_left(app_name, slash);
-            FuriString* app_args =
-                furi_string_alloc_set_str(furi_string_get_cstr(app_name) + slash + 1);
             loader_start_with_gui_error(
                 loader, furi_string_get_cstr(app_name), furi_string_get_cstr(app_args));
             furi_string_free(app_args);
@@ -261,6 +270,29 @@ bool archive_scene_browser_on_event(void* context, SceneManagerEvent event) {
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
+        // Nothing is selected while the list is empty or the part holding the cursor is still
+        // loading. Everything that acts on the selection has nothing to act on then, and the
+        // handlers below would dereference NULL; the scenes they open would too
+        switch(event.event) {
+        case ArchiveBrowserEventFileMenuRun:
+        case ArchiveBrowserEventFileMenuFavorite:
+        case ArchiveBrowserEventFileMenuInfo:
+        case ArchiveBrowserEventFileMenuShow:
+        case ArchiveBrowserEventFileMenuCut:
+        case ArchiveBrowserEventFileMenuCopy:
+        case ArchiveBrowserEventFileMenuRename:
+        case ArchiveBrowserEventFileMenuDelete:
+        case ArchiveBrowserEventEnterDir:
+        case ArchiveBrowserEventEnterFavMove:
+            if(!selected) {
+                archive_show_file_menu(browser, false, false);
+                return true;
+            }
+            break;
+        default:
+            break;
+        }
+
         switch(event.event) {
         case ArchiveBrowserEventFileMenuOpen:
             archive_show_file_menu(browser, true, false);

@@ -2,6 +2,7 @@
 
 #include "../archive_i.h"
 #include <storage/storage.h>
+#include <lfrfid/tools/t5577_file.h> // the dump extension and the app that opens one
 
 #define TAB_LEFT          InputKeyLeft // Default tab switch direction
 #define TAB_DEFAULT       ArchiveTabFavorites // Start tab
@@ -15,6 +16,7 @@ static const char* const tab_default_paths[] = {
     [ArchiveTabLFRFID] = EXT_PATH("lfrfid"),
     [ArchiveTabInfrared] = EXT_PATH("infrared"),
     [ArchiveTabBadUsb] = EXT_PATH("badusb"),
+    [ArchiveTabPhone] = EXT_PATH("phonebook"),
     [ArchiveTabU2f] = "/app:u2f",
     [ArchiveTabApplications] = EXT_PATH("apps"),
     [ArchiveTabSearch] = "/app:search",
@@ -38,6 +40,8 @@ static const char* const known_ext[] = {
     [ArchiveFileTypeMag] = ".mag",
     [ArchiveFileTypeCrossRemote] = ".xr",
     [ArchiveFileTypePicopass] = ".picopass",
+    [ArchiveFileTypePhone] = ".phone",
+    [ArchiveFileTypeT5577] = T5577_FILE_EXTENSION,
     [ArchiveFileTypeU2f] = "?",
     [ArchiveFileTypeApplication] = ".fap",
     [ArchiveFileTypeJS] = ".js",
@@ -48,6 +52,7 @@ static const char* const known_ext[] = {
     [ArchiveFileTypeProtoPirate] = ".psf",
     [ArchiveFileTypeUnknown] = "*",
     [ArchiveFileTypeAppOrJs] = ".fap|.js",
+    [ArchiveFileTypeRfidOrT5577] = ".rfid|" T5577_FILE_EXTENSION, // keys, and the dumps beside them
     [ArchiveFileTypeSetting] = "?",
     // clang-format on
 };
@@ -57,9 +62,10 @@ static const ArchiveFileTypeEnum known_type[] = {
     [ArchiveTabIButton] = ArchiveFileTypeIButton,
     [ArchiveTabNFC] = ArchiveFileTypeNFC,
     [ArchiveTabSubGhz] = ArchiveFileTypeSubGhz,
-    [ArchiveTabLFRFID] = ArchiveFileTypeLFRFID,
+    [ArchiveTabLFRFID] = ArchiveFileTypeRfidOrT5577,
     [ArchiveTabInfrared] = ArchiveFileTypeInfrared,
     [ArchiveTabBadUsb] = ArchiveFileTypeBadUsb,
+    [ArchiveTabPhone] = ArchiveFileTypePhone,
     [ArchiveTabU2f] = ArchiveFileTypeU2f,
     [ArchiveTabApplications] = ArchiveFileTypeAppOrJs,
     [ArchiveTabSearch] = ArchiveFileTypeSearch,

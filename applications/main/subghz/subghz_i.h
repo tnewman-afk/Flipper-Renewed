@@ -5,8 +5,8 @@
 #include <lib/subghz/types.h>
 #include "subghz.h"
 #include "views/receiver.h"
+#include "views/receiver_info.h"
 #include "views/transmitter.h"
-#include "views/subghz_frequency_analyzer.h"
 #include "views/subghz_read_raw.h"
 
 #include <gui/gui.h>
@@ -19,6 +19,7 @@
 #include <gui/modules/popup.h>
 #include <gui/modules/text_input.h>
 #include <gui/modules/byte_input.h>
+#include <gui/modules/wheel_input.h>
 #include <gui/modules/widget.h>
 
 #include <subghz/scenes/subghz_scene.h>
@@ -42,6 +43,12 @@
 
 #include "helpers/subghz_txrx.h"
 #include "helpers/subghz_gps.h"
+#include "helpers/subghz_add_manually_plugin.h"
+#include "helpers/subghz_frequency_analyzer_plugin.h"
+#include "helpers/subghz_scene_plugin.h"
+
+#include <flipper_application/plugins/composite_resolver.h>
+#include <flipper_application/plugins/plugin_manager.h>
 
 #define SUBGHZ_MAX_LEN_NAME    64
 #define SUBGHZ_EXT_PRESET_NAME true
@@ -71,7 +78,6 @@ struct SubGhz {
     SubGhzViewTransmitter* subghz_transmitter;
     VariableItemList* variable_item_list;
 
-    SubGhzFrequencyAnalyzer* subghz_frequency_analyzer;
     SubGhzReadRAW* subghz_read_raw;
     bool raw_send_only;
 
@@ -97,6 +103,23 @@ struct SubGhz {
     SubGhzRepeaterState repeater;
     bool repeater_bin_raw_was_off;
 
+    // Whether the history had room, as of the last time the status bar was drawn. The
+    // answer moves with the heap, so re-asking it somewhere else gives a different one and
+    // the LED ends up saying the opposite of the bar. Decided once, read everywhere
+    bool history_full;
+
+    // Feature plugins, mapped on demand: the analyzer and the settings scenes while their scene
+    // is current, Add Manually until the start scene is reached again. The resolver they share is
+    // refcounted rather than owned by whichever loaded first.
+    CompositeApiResolver* api_resolver;
+    uint8_t api_resolver_refs;
+    PluginManager* freq_analyzer_plugin_manager;
+    const SubGhzFrequencyAnalyzerPlugin* freq_analyzer_plugin;
+    PluginManager* add_manually_plugin_manager;
+    const SubGhzAddManuallyPlugin* add_manually_plugin;
+    PluginManager* scene_plugin_manager;
+    const SubGhzScenePlugin* scene_plugin;
+
     uint16_t idx_menu_chosen;
     SubGhzLoadTypeFile load_type_file;
 
@@ -105,13 +128,36 @@ struct SubGhz {
 
     uint8_t tx_power;
     void* rpc_ctx;
+
+    // Kept at the end: the Add Manually and Frequency Analyzer plugins are loaded from the
+    // SD card and read this struct, and fields added here leave every offset they know alone
+
+    // The read list is written from two threads: by the radio worker, in the receive
+    // callback, and by the GUI. This serialises them, and idx_menu_chosen with the list it
+    // indexes. Never hold it across anything that stops RX: stopping joins the worker
+    // thread, and that thread may be waiting for this very mutex
+    FuriMutex* history_mutex;
+    // Set once Info has the signal at idx_menu_chosen open, until the list is shown again.
+    // Send and Save act on that signal, so while this is set it is never dropped to make
+    // room, and idx_menu_chosen follows it instead of following the list's cursor
+    bool history_item_open;
+    WheelInput* wheel_input;
+    SubGhzViewReceiverInfo* subghz_receiver_info;
+    // Ends each repeat the repeater sends, see the receiver scene. Freed with the app
+    FuriTimer* repeater_timer;
 };
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 void subghz_blink_start(SubGhz* subghz);
 void subghz_blink_stop(SubGhz* subghz);
 
 bool subghz_tx_start(SubGhz* subghz, FlipperFormat* flipper_format);
 void subghz_dialog_message_freq_error(SubGhz* subghz, SubGhzTx can_tx);
+
+void subghz_dialog_message_no_memory(SubGhz* subghz);
 
 bool subghz_key_load(SubGhz* subghz, const char* file_path, bool show_dialog);
 bool subghz_get_next_name_file(SubGhz* subghz, uint8_t max_len);
@@ -132,8 +178,15 @@ void subghz_lock(SubGhz* subghz);
 void subghz_unlock(SubGhz* subghz);
 bool subghz_is_locked(SubGhz* subghz);
 
+/** Stops and frees Decode RAW's file worker, if there is one */
+void subghz_decode_raw_worker_free(SubGhz* subghz);
+
 void subghz_rx_key_state_set(SubGhz* subghz, SubGhzRxKeyState state);
 SubGhzRxKeyState subghz_rx_key_state_get(SubGhz* subghz);
 
 extern const NotificationSequence subghz_sequence_rx;
 extern const NotificationSequence subghz_sequence_rx_locked;
+
+#ifdef __cplusplus
+}
+#endif

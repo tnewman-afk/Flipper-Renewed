@@ -143,6 +143,14 @@ App(
 )
 
 App(
+    appid="test_nfc_parsers",
+    sources=["tests/common/*.c", "tests/nfc_parsers/*.c"],
+    apptype=FlipperAppType.PLUGIN,
+    entry_point="get_api",
+    requires=["unit_tests"],
+)
+
+App(
     appid="test_power",
     sources=["tests/common/*.c", "tests/power/*.c"],
     apptype=FlipperAppType.PLUGIN,
@@ -223,14 +231,6 @@ App(
 )
 
 App(
-    appid="test_js",
-    sources=["tests/common/*.c", "tests/js/*.c"],
-    apptype=FlipperAppType.PLUGIN,
-    entry_point="get_api",
-    requires=["unit_tests", "js_app"],
-)
-
-App(
     appid="test_strint",
     sources=["tests/common/*.c", "tests/strint/*.c"],
     apptype=FlipperAppType.PLUGIN,
@@ -249,6 +249,14 @@ App(
 App(
     appid="test_args",
     sources=["tests/common/*.c", "tests/args/*.c"],
+    apptype=FlipperAppType.PLUGIN,
+    entry_point="get_api",
+    requires=["unit_tests"],
+)
+
+App(
+    appid="test_cli_shell",
+    sources=["tests/common/*.c", "tests/cli_shell/*.c"],
     apptype=FlipperAppType.PLUGIN,
     entry_point="get_api",
     requires=["unit_tests"],

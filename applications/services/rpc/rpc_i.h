@@ -32,6 +32,7 @@ void rpc_add_handler(RpcSession* session, pb_size_t message_tag, RpcHandler* han
 void* rpc_system_system_alloc(RpcSession* session);
 void* rpc_system_storage_alloc(RpcSession* session);
 void rpc_system_storage_free(void* ctx);
+void rpc_system_app_init(void);
 void* rpc_system_app_alloc(RpcSession* session);
 void rpc_system_app_free(void* ctx);
 void* rpc_system_gui_alloc(RpcSession* session);
@@ -42,6 +43,12 @@ void* rpc_system_property_alloc(RpcSession* session);
 
 void* rpc_desktop_alloc(RpcSession* session);
 void rpc_desktop_free(void* ctx);
+
+void* rpc_gps_alloc(RpcSession* session);
+void rpc_gps_free(void* ctx);
+
+void* rpc_network_alloc(RpcSession* session);
+void rpc_network_free(void* ctx);
 
 void rpc_debug_print_message(const PB_Main* message);
 void rpc_debug_print_data(const char* prefix, uint8_t* buffer, size_t size);

@@ -34,8 +34,9 @@ void subghz_view_receiver_add_data_statusbar(
     const char* history_stat_str,
     bool hopping_enabled,
     bool bin_raw_enabled,
+    bool delete_old_enabled,
     bool show_sats,
-    SubGhzRepeaterState repeater_enabled);
+    SubGhzRepeaterState repeater_state);
 
 void subghz_view_receiver_set_radio_device_type(
     SubGhzViewReceiver* subghz_receiver,

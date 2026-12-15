@@ -5,6 +5,8 @@
 
 #include "protocol_common_i.h"
 
+#include "../ibutton_write_targets.h"
+
 typedef void iButtonProtocolGroupData;
 typedef int32_t iButtonProtocolGroupId;
 
@@ -19,6 +21,18 @@ typedef void (*iButtonProtocolGroupRenderFunc)(
     FuriString*);
 
 typedef bool (*iButtonProtocolGroupIsValidFunc)(
+    iButtonProtocolGroupData*,
+    const iButtonProtocolData*,
+    iButtonProtocolLocalId);
+
+/**
+ * Check whether the protocol can program the data into a blank.
+ *
+ * Deliberately not is_valid(): the two ask different questions. A Dallas ROM whose CRC
+ * does not match is still something a blank can carry, and writing one is a thing people
+ * do on purpose, while a Metakom frame with odd parity is not a frame at all.
+ */
+typedef bool (*iButtonProtocolGroupIsWritableFunc)(
     iButtonProtocolGroupData*,
     const iButtonProtocolData*,
     iButtonProtocolLocalId);
@@ -57,6 +71,15 @@ typedef bool (*iButtonProtocolGroupWriteFunc)(
     iButtonProtocolData*,
     iButtonProtocolLocalId);
 
+typedef iButtonWriteTargetMask (
+    *iButtonProtocolGroupGetTargetsFunc)(iButtonProtocolGroupData*, iButtonProtocolLocalId);
+
+typedef bool (*iButtonProtocolGroupWriteIdFunc)(
+    iButtonProtocolGroupData*,
+    iButtonProtocolData*,
+    iButtonProtocolLocalId,
+    const iButtonWriteTargetContext*);
+
 typedef bool (*iButtonProtocolGroupSaveFunc)(
     iButtonProtocolGroupData*,
     const iButtonProtocolData*,
@@ -84,7 +107,9 @@ typedef struct {
     iButtonProtocolGroupGetStringFunc get_name;
 
     iButtonProtocolGroupReadFunc read;
-    iButtonProtocolGroupWriteFunc write_id;
+    iButtonProtocolGroupGetTargetsFunc get_write_targets;
+
+    iButtonProtocolGroupWriteIdFunc write_id;
     iButtonProtocolGroupWriteFunc write_copy;
 
     iButtonProtocolGroupApplyFunc emulate_start;
@@ -99,6 +124,7 @@ typedef struct {
     iButtonProtocolGroupRenderFunc render_error;
 
     iButtonProtocolGroupIsValidFunc is_valid;
+    iButtonProtocolGroupIsWritableFunc is_writable;
     iButtonProtocolGroupGetDataFunc get_editable_data;
 
     iButtonProtocolGroupApplyFunc apply_edits;

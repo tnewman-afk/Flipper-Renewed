@@ -16,6 +16,7 @@ static const char* ArchiveTabNames[] = {
     [ArchiveTabLFRFID] = "RFID LF",
     [ArchiveTabInfrared] = "Infrared",
     [ArchiveTabBadUsb] = "Bad KB",
+    [ArchiveTabPhone] = "Phone",
     [ArchiveTabU2f] = "U2F",
     [ArchiveTabApplications] = "Apps",
     [ArchiveTabSearch] = "Search",
@@ -38,6 +39,8 @@ static const Icon* ArchiveItemIcons[] = {
     [ArchiveFileTypeMag] = &I_mag_card_10px,
     [ArchiveFileTypeCrossRemote] = &I_xremote_10px,
     [ArchiveFileTypePicopass] = &I_125_10px,
+    [ArchiveFileTypePhone] = &I_phone_10px,
+    [ArchiveFileTypeT5577] = &I_t5577_10px,
     [ArchiveFileTypeU2f] = &I_u2f_10px,
     [ArchiveFileTypeSetting] = &I_settings_10px,
     [ArchiveFileTypeApplication] = &I_Apps_10px,
@@ -50,6 +53,7 @@ static const Icon* ArchiveItemIcons[] = {
     [ArchiveFileTypeUnknown] = &I_unknown_10px,
     [ArchiveFileTypeLoading] = &I_loading_10px,
     [ArchiveFileTypeAppOrJs] = &I_unknown_10px,
+    [ArchiveFileTypeRfidOrT5577] = &I_unknown_10px,
 };
 
 void archive_browser_set_callback(

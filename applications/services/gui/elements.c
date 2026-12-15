@@ -801,6 +801,16 @@ void elements_text_box(
     size_t i = 0;
     bool full_text_processed = false;
     size_t dots_width = canvas_string_width(canvas, "...");
+    // Word-wrap bookkeeping: the last space on the current line, so an overflow can push the whole
+    // word to the next line instead of breaking mid-word. Falls back to character wrap when a single
+    // word is itself wider than the box, or when the trailing word contains an inline font marker
+    // (\e#, \e*, \e!) -- rewinding across a marker would re-toggle the already-applied emphasis and
+    // corrupt the measurement, so those words char-wrap as before.
+    int last_space_i = -1;
+    size_t line_start_i = 0;
+    size_t line_width_at_space = 0;
+    size_t line_len_at_space = 0;
+    bool marker_since_space = false;
 
     canvas_set_font(canvas, FontSecondary);
 
@@ -821,6 +831,7 @@ void elements_text_box(
         if(text[i] == '\e' && text[i + 1]) {
             i++;
             line_len++;
+            marker_since_space = true; // a marker in the current word blocks word wrap (see above)
             if(text[i] == ELEMENTS_BOLD_MARKER) {
                 if(bold) {
                     current_font = FontSecondary;
@@ -847,11 +858,26 @@ void elements_text_box(
         if(text[i] != '\n') {
             line_width += canvas_glyph_width(canvas, text[i]);
         }
+        // Remember the last space so an overflow can wrap the whole trailing word.
+        if(text[i] == ' ') {
+            last_space_i = (int)i;
+            line_width_at_space = line_width - canvas_glyph_width(canvas, ' ');
+            line_len_at_space = line_len - 1;
+            marker_since_space = false;
+        }
         // Process new line
         if(text[i] == '\n' || text[i] == '\0' || line_width > width) {
             if(line_width > width) {
-                line_width -= canvas_glyph_width(canvas, text[i--]);
-                line_len--;
+                if(last_space_i > (int)line_start_i && !marker_since_space) {
+                    // Word wrap: break at the last space; its word moves to the next line.
+                    i = (size_t)last_space_i;
+                    line_width = line_width_at_space;
+                    line_len = line_len_at_space;
+                } else {
+                    // A single word wider than the box: fall back to character wrap.
+                    line_width -= canvas_glyph_width(canvas, text[i--]);
+                    line_len--;
+                }
             }
             if(text[i] == '\0') {
                 full_text_processed = true;
@@ -880,10 +906,19 @@ void elements_text_box(
             }
             line[line_num].y = total_height_min;
             line_num++;
+            // Never index past line[]: a near-full-height box can fit the last slot's leading yet
+            // still have text left, which would write line[ELEMENTS_MAX_LINES_NUM] otherwise.
+            if(line_num >= ELEMENTS_MAX_LINES_NUM) {
+                break;
+            }
             if(!full_text_processed) {
                 line[line_num].text = &text[i + 1];
+                line_start_i = i + 1;
+                last_space_i = -1;
+                marker_since_space = false;
             }
             line_leading_min = font_params->leading_min;
+            line_leading_default = font_params->leading_default;
             line_height = font_params->height;
             line_descender = font_params->descender;
             line_width = 0;
@@ -905,15 +940,19 @@ void elements_text_box(
                 line[i].y = line[i - 1].y + line[i - 1].leading_default;
             }
         }
-    } else if(line_num > 1) {
-        size_t free_pixel_num = height - total_height_min;
-        size_t fill_pixel = 0;
-        size_t j = 1;
+    } else if(line_num > 0) {
+        // Lines only fit at their minimum leading: spread the spare pixels evenly over the gaps.
+        // Every line gets a position here -- the old loop stopped once the spare pixels ran out
+        // and left the lines below it at their measurement offsets, drawn on top of each other.
         line[0].y = y + line[0].height;
-        while(fill_pixel < free_pixel_num) {
-            line[j].y = line[j - 1].y + line[j - 1].leading_min + 1;
-            fill_pixel++;
-            j = j % (line_num - 1) + 1;
+        if(line_num > 1) {
+            const size_t gap_num = line_num - 1;
+            const size_t free_pixel_num = height - total_height_min;
+            for(size_t i = 1; i < line_num; i++) {
+                const size_t extra =
+                    free_pixel_num * i / gap_num - free_pixel_num * (i - 1) / gap_num;
+                line[i].y = line[i - 1].y + line[i - 1].leading_min + extra;
+            }
         }
     }
 
@@ -977,4 +1016,19 @@ void elements_text_box(
         }
     }
     canvas_set_font(canvas, FontSecondary);
+}
+
+void elements_scrollable_text_line_str(
+    Canvas* canvas,
+    uint8_t x,
+    uint8_t y,
+    uint8_t width,
+    const char* string,
+    size_t scroll,
+    bool ellipsis,
+    bool centered) {
+    furi_check(string);
+    FuriString* line = furi_string_alloc_set_str(string);
+    elements_scrollable_text_line_centered(canvas, x, y, width, line, scroll, ellipsis, centered);
+    furi_string_free(line);
 }

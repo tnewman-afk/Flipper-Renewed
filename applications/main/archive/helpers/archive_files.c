@@ -110,11 +110,14 @@ void archive_delete_file(void* context, const char* format, ...) {
     Storage* fs_api = furi_record_open(RECORD_STORAGE);
 
     FileInfo fileinfo;
-    storage_common_stat(fs_api, furi_string_get_cstr(filename), &fileinfo);
+    // A failed stat leaves fileinfo uninitialised: never let that pick a recursive delete
+    const bool is_dir =
+        (storage_common_stat(fs_api, furi_string_get_cstr(filename), &fileinfo) == FSE_OK) &&
+        file_info_is_dir(&fileinfo);
 
     bool res = false;
 
-    if(file_info_is_dir(&fileinfo)) {
+    if(is_dir) {
         res = storage_simply_remove_recursive(fs_api, furi_string_get_cstr(filename));
     } else {
         res = (storage_common_remove(fs_api, furi_string_get_cstr(filename)) == FSE_OK);
@@ -154,6 +157,13 @@ FS_Error archive_copy_rename_file_or_dir(
         error = FSE_INVALID_NAME;
     } else if(!copy && !strcmp(src_path, furi_string_get_cstr(dst_path))) {
         error = FSE_EXIST;
+    } else if(
+        !copy &&
+        storage_common_equivalent_path(fs_api, src_path, furi_string_get_cstr(dst_path))) {
+        // Same entry under a different spelling, as when only the case of the name changes:
+        // the free-name search below would see the entry itself as a collision and rename to
+        // a numbered name instead, so the rename goes straight to storage.
+        error = storage_common_rename(fs_api, src_path, furi_string_get_cstr(dst_path));
     } else {
         if(find_name && storage_common_exists(fs_api, furi_string_get_cstr(dst_path))) {
             FuriString* dir_path = furi_string_alloc();

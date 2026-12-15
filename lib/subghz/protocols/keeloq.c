@@ -9,11 +9,147 @@
 #include "../blocks/encoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "common.h"
 
 #include "../blocks/custom_btn_i.h"
 #include "../subghz_keystore_i.h"
 
 #define TAG "SubGhzProtocolKeeloq"
+
+// Monarch discriminator, constant per remote but not the same constant on every remote.
+// The received value is kept in generic.seed so the encoder can reproduce it.
+#define KEELOQ_MONARCH_DISCRIMINATOR_A 0x100u
+#define KEELOQ_MONARCH_DISCRIMINATOR_B 0x280u
+
+// KEY discriminator, constant. Only one remote seen so far - add values here if another
+// one turns up with a different constant.
+#define KEELOQ_KEY_DISCRIMINATOR 0x2FFu
+
+// Phantom/Hiland (HCS300) discriminator. The hop's 12-bit discriminator field carries
+// serial & 0x3FF in its low 10 bits; the top 2 bits differ per remote and the receiver
+// ignores them, so the field as received is kept in generic.seed - like Monarch - and sent
+// back unchanged.
+#define KEELOQ_PHANTOM_HILAND_DISC_MASK   0xFFFu
+#define KEELOQ_PHANTOM_HILAND_SERIAL_MASK 0x3FFu
+
+// DEA Mio (HCS300) discriminator: serial & 0x3FF in the low 10 bits, the two OVR flags above
+// them. The encoder chip sets an OVR bit each time its counter wraps and never clears it, and
+// remotes turn up with the bits both set and both clear - a receiver ignores them, but a clone
+// standing in for an original should send what the original sends, so the field as received is
+// kept in generic.seed like Phantom/Hiland.
+#define KEELOQ_DEA_MIO_DISC_MASK   0xFFFu
+#define KEELOQ_DEA_MIO_SERIAL_MASK 0x3FFu
+// The only bits of the field the decoder matches, so the only ones that prove a remembered
+// discriminator belongs to this serial
+#define KEELOQ_DEA_MIO_MATCH_MASK  0x0FFu
+// Both OVR bits set - what a remote created from scratch gets, and what every capture this
+// was originally built from carried
+#define KEELOQ_DEA_MIO_OVR_SET     0xC00u
+
+// Stilmatic (R-Tech, Grow Swing, other rebrands) discriminator: 12-bit serial by default,
+// with 8-bit and 10-bit rebrands also seen in the wild. The decoder matches the low 8 bits
+// (same as the generic check) and keeps the full 12-bit discriminator in generic.seed so
+// the encoder reproduces it verbatim, falling back to serial & 0xFFF when unset.
+#define KEELOQ_STILMATIC_DISC_MASK  0xFFFu
+#define KEELOQ_STILMATIC_MATCH_MASK 0x0FFu
+
+/** Forced resync packs, counter mode 7 and up: the codes a DoorHan Smart clone sends,
+ * taken off the air, one table per board family. Each entry is one frame - an offset on
+ * the base counter, which wraps as the counter does so one table fits any base, and
+ * whether it carries the real button code or button 0. A pack marked absolute holds the
+ * counters themselves instead, for a clone that ignores its own counter here.
+ *
+ * A receiver resyncs only on two transmissions with consecutive counters, so the offsets
+ * come in consecutive pairs and no single frame can resync anything. Every hop between
+ * pairs stays inside the receiver resync window, measured at 13108..21844, and the pairs
+ * cover the whole counter space, which is what makes a pack work from any receiver state.
+ *
+ * The clone sends the long packs with each code two or three times over, for air margin.
+ * They go out once here - the pack is one upload, and tripling it would ask for 20KB
+ * against the 8KB a KeeLoq send reserves. Repeating the upload instead would work the gate
+ * twice: a receiver that resynced on the first pass reads the second as a fresh walk */
+typedef struct {
+    uint16_t offset;
+    bool real_btn;
+    uint8_t repeat; //< frames sent back to back on this counter
+} KeeloqResyncFrame;
+
+typedef struct {
+    const KeeloqResyncFrame* frames;
+    uint8_t count;
+    bool absolute; //< counters are sent as they stand, not as offsets on the file counter
+} KeeloqResyncPack;
+
+// Oldest boards. Hops of 15998, the fourth cut short so the closing pair - two counters
+// behind the base, and carrying the button like the opening pair - is one 16000 hop away
+// clang-format off
+static const KeeloqResyncFrame keeloq_resync_pack_old[] = {
+    {0, true, 1},      {1, true, 1},      {15999, false, 1}, {16000, false, 1},
+    {31997, false, 1}, {31998, false, 1}, {47995, false, 1}, {47996, false, 1},
+    {49533, false, 1}, {49534, false, 1}, {65534, true, 1},  {65535, true, 1},
+};
+// clang-format on
+
+// DHRE, most of the newer boards and the swing gate clones, which all send this one.
+// Four pairs 0x3334 apart, then back to the base pair, which is what lands
+// clang-format off
+static const KeeloqResyncFrame keeloq_resync_pack_dhre[] = {
+    {0, true, 1},      {1, true, 1},      {13108, false, 1}, {13109, false, 1},
+    {26216, false, 1}, {26217, false, 1}, {39324, false, 1}, {39325, false, 1},
+    {52432, false, 1}, {52433, false, 1}, {0, false, 1},     {1, true, 1},
+};
+// clang-format on
+
+// CV01 roller shutter boards and other old boards. The base counter with its top bit set,
+// then one behind and one ahead. No walk, so this is the one pack that needs the file
+// counter to be close to the remote's
+static const KeeloqResyncFrame keeloq_resync_pack_cv01[] = {
+    {0x8000, true, 2},
+    {65535, true, 2},
+    {1, true, 2},
+};
+
+// Phantom/Hiland clone remotes. One absolute pair and no walk: the clone ignores its own
+// counter here - the same remote sits in the low single digits in its normal mode - and
+// sends 0xFFFE then 0xFFFF, three frames each, inside a single press. That resyncs any
+// receiver holding a counter in the 32768 below 0xFFFE, which is the half of the space a
+// receiver that has drifted forward is in
+static const KeeloqResyncFrame keeloq_resync_pack_phantom[] = {
+    {0xFFFE, true, 3},
+    {0xFFFF, true, 3},
+};
+
+static const KeeloqResyncPack keeloq_resync_packs[] = {
+    {keeloq_resync_pack_old, COUNT_OF(keeloq_resync_pack_old), false},
+    {keeloq_resync_pack_dhre, COUNT_OF(keeloq_resync_pack_dhre), false},
+    {keeloq_resync_pack_cv01, COUNT_OF(keeloq_resync_pack_cv01), false},
+    {keeloq_resync_pack_phantom, COUNT_OF(keeloq_resync_pack_phantom), true},
+};
+
+// First counter mode that sends a pack instead of stepping the counter
+#define KEELOQ_COUNTER_MODE_PACK 7u
+
+// Frames in the widest pack. The app sizes the send block it holds for KeeLoq off this
+// number, so a wider pack has to be paired with a wider row there
+#define KEELOQ_UPLOAD_PACK_FRAMES 12u
+
+// Upload entries one frame takes: 24 preamble and sync, 128 data, 2 status, 2 end. Both
+// the KeeLoq and the Superrollo framing come out at the same count. Only the pack modes
+// need room for more than one frame, so the buffer is grown for them instead of always
+// carrying it.
+#define KEELOQ_UPLOAD_FRAME 156u
+
+// Half-rate KeeLoq. The HCS200/HCS300/HCS301 encoders carry a baud-rate-select field, so
+// the very same 66-bit frame also ships at Te=200us (KEELOQ_TE_FAST) instead of the usual 400us.
+// Te is locked from the sync gap, which is 10*Te and so unambiguous between the two rates,
+// and every later timing check is scaled by it. Nothing else about the frame changes.
+
+// The sync gap is what decides the rate: 10*Te, so 2000us for the half rate against 4000us
+// for the standard one. The half rate locks on Te 165..235us and the standard rate starts at
+// Te 300us (keeping its +45% upper margin to 5800us), leaving a 2350..3000us dead zone so
+// ~250us 66-bit remotes cannot false-trigger either branch.
+#define KEELOQ_TE_FAST_GAP_DELTA 350u
+#define KEELOQ_TE_STD_GAP_MIN    3000u
 
 //variable used to bypass CounterMode settings if user just change Counter or Button
 static bool bypass = false;
@@ -25,6 +161,68 @@ static const SubGhzBlockConst subghz_protocol_keeloq_const = {
     .min_count_bit_for_found = 64,
 };
 
+// Tolerance scaled with the locked Te so the two rates cannot be confused:
+// 400 -> 180 (unchanged), 200 -> 90.
+static inline uint32_t subghz_protocol_keeloq_te_delta(uint32_t te) {
+    return (te * (uint32_t)subghz_protocol_keeloq_const.te_delta) /
+           (uint32_t)subghz_protocol_keeloq_const.te_short;
+}
+
+// Accept only the two rates the encoders actually use; anything else read from a file
+// falls back to the standard rate.
+static inline uint32_t subghz_protocol_keeloq_te_sanitize(uint32_t te) {
+    return (te == KEELOQ_TE_FAST) ? KEELOQ_TE_FAST :
+                                    (uint32_t)subghz_protocol_keeloq_const.te_short;
+}
+
+// Which of the two rates a measured Te belongs to. The decoder works from the Te it
+// actually measured, so that an encoder running its RC oscillator a few percent off
+// nominal still has its long element inside the tolerance instead of reading as the end
+// of the frame; the file only ever records the nominal rate.
+static inline uint32_t subghz_protocol_keeloq_te_nominal(uint32_t te) {
+    return (te * 2 < KEELOQ_TE_FAST + (uint32_t)subghz_protocol_keeloq_const.te_short) ?
+               KEELOQ_TE_FAST :
+               (uint32_t)subghz_protocol_keeloq_const.te_short;
+}
+
+/** Phantom/Hiland hop discriminator
+ * @param serial Serial number (28bit)
+ * @param seed Discriminator as received, 0 if unknown
+ * @return seed if its low 10 bits belong to this serial, else serial & 0x3FF (12bit) */
+static inline uint16_t subghz_protocol_keeloq_phantom_hiland_disc(uint32_t serial, uint32_t seed) {
+    uint16_t disc = (uint16_t)seed & KEELOQ_PHANTOM_HILAND_DISC_MASK;
+    if((disc & KEELOQ_PHANTOM_HILAND_SERIAL_MASK) !=
+       (uint16_t)(serial & KEELOQ_PHANTOM_HILAND_SERIAL_MASK)) {
+        disc = (uint16_t)(serial & KEELOQ_PHANTOM_HILAND_SERIAL_MASK);
+    }
+    return disc;
+}
+
+/** DEA Mio hop discriminator
+ * @param serial Serial number (28bit)
+ * @param seed Discriminator as received, 0 if unknown
+ * @return seed if it belongs to this serial, else serial & 0x3FF with both OVR bits set (12bit) */
+static inline uint16_t subghz_protocol_keeloq_dea_mio_disc(uint32_t serial, uint32_t seed) {
+    uint16_t disc = (uint16_t)seed & KEELOQ_DEA_MIO_DISC_MASK;
+    if((seed == 0) ||
+       ((disc & KEELOQ_DEA_MIO_MATCH_MASK) != (uint16_t)(serial & KEELOQ_DEA_MIO_MATCH_MASK))) {
+        disc = (uint16_t)(serial & KEELOQ_DEA_MIO_SERIAL_MASK) | KEELOQ_DEA_MIO_OVR_SET;
+    }
+    return disc;
+}
+
+/** Stilmatic hop discriminator
+ * @param serial Serial number (28bit)
+ * @param seed Discriminator as received
+ * @return seed if its low 8 bits belong to this serial, else serial & 0xFFF (12bit) */
+static inline uint16_t subghz_protocol_keeloq_stilmatic_disc(uint32_t serial, uint32_t seed) {
+    uint16_t disc = (uint16_t)seed & KEELOQ_STILMATIC_DISC_MASK;
+    if((disc & KEELOQ_STILMATIC_MATCH_MASK) != (uint16_t)(serial & KEELOQ_STILMATIC_MATCH_MASK)) {
+        disc = (uint16_t)(serial & KEELOQ_STILMATIC_DISC_MASK);
+    }
+    return disc;
+}
+
 struct SubGhzProtocolDecoderKeeloq {
     SubGhzProtocolDecoderBase base;
 
@@ -32,11 +230,13 @@ struct SubGhzProtocolDecoderKeeloq {
     SubGhzBlockGeneric generic;
 
     uint16_t header_count;
+    uint32_t te; // Te locked from the sync gap: 400 (standard) or 200 (half rate)
     SubGhzKeystore* keystore;
     const char* manufacture_name;
 
     FuriString* manufacture_from_file;
 };
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderKeeloq);
 
 struct SubGhzProtocolEncoderKeeloq {
     SubGhzProtocolEncoderBase base;
@@ -48,7 +248,10 @@ struct SubGhzProtocolEncoderKeeloq {
     const char* manufacture_name;
 
     FuriString* manufacture_from_file;
+    size_t upload_max;
+    uint32_t te; // Te to transmit at, taken from the file's TE field
 };
+SUBGHZ_ASSERT_ENCODER_GENERIC_LAYOUT(SubGhzProtocolEncoderKeeloq);
 
 typedef enum {
     KeeloqDecoderStepReset = 0,
@@ -59,6 +262,27 @@ typedef enum {
 
 static uint8_t keeloq_counter_mode = 0;
 
+static inline bool keeloq_counter_mode_is_pack(void) {
+    return keeloq_counter_mode >= KEELOQ_COUNTER_MODE_PACK;
+}
+
+/** Pack the counter mode selects, the last one for a mode number past the end */
+static const KeeloqResyncPack* keeloq_counter_mode_pack(void) {
+    size_t index = keeloq_counter_mode - KEELOQ_COUNTER_MODE_PACK;
+    if(index >= COUNT_OF(keeloq_resync_packs)) {
+        index = COUNT_OF(keeloq_resync_packs) - 1u;
+    }
+    return &keeloq_resync_packs[index];
+}
+
+static size_t keeloq_resync_pack_frames(const KeeloqResyncPack* pack) {
+    size_t frames = 0;
+    for(uint8_t i = 0; i < pack->count; i++) {
+        frames += pack->frames[i].repeat;
+    }
+    return frames;
+}
+
 const SubGhzProtocolDecoder subghz_protocol_keeloq_decoder = {
     .alloc = subghz_protocol_decoder_keeloq_alloc,
     .free = subghz_protocol_decoder_keeloq_free,
@@ -67,11 +291,11 @@ const SubGhzProtocolDecoder subghz_protocol_keeloq_decoder = {
     .reset = subghz_protocol_decoder_keeloq_reset,
 
     .get_hash_data = NULL,
-    .get_hash_data_long = subghz_protocol_decoder_keeloq_get_hash_data,
+
+    .get_hash_data_long = subghz_protocol_decoder_common_get_hash_data_long,
     .serialize = subghz_protocol_decoder_keeloq_serialize,
     .deserialize = subghz_protocol_decoder_keeloq_deserialize,
     .get_string = subghz_protocol_decoder_keeloq_get_string,
-    .get_string_brief = NULL,
 };
 
 const SubGhzProtocolEncoder subghz_protocol_keeloq_encoder = {
@@ -80,7 +304,7 @@ const SubGhzProtocolEncoder subghz_protocol_keeloq_encoder = {
 
     .deserialize = subghz_protocol_encoder_keeloq_deserialize,
     .stop = subghz_protocol_encoder_keeloq_stop,
-    .yield = subghz_protocol_encoder_keeloq_yield,
+    .yield = subghz_protocol_encoder_common_yield,
 };
 
 const SubGhzProtocol subghz_protocol_keeloq = {
@@ -114,19 +338,12 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller(
 static uint8_t subghz_protocol_keeloq_get_btn_code(uint8_t last_btn_code);
 
 void* subghz_protocol_encoder_keeloq_alloc(SubGhzEnvironment* environment) {
-    SubGhzProtocolEncoderKeeloq* instance = malloc(sizeof(SubGhzProtocolEncoderKeeloq));
-
-    instance->base.protocol = &subghz_protocol_keeloq;
-    instance->generic.protocol_name = instance->base.protocol->name;
+    SubGhzProtocolEncoderKeeloq* instance = subghz_protocol_encoder_common_alloc(
+        sizeof(SubGhzProtocolEncoderKeeloq), &subghz_protocol_keeloq, 3, KEELOQ_UPLOAD_FRAME);
     instance->keystore = subghz_environment_get_keystore(environment);
-
-    instance->encoder.repeat = 3;
-    instance->encoder.size_upload = 1100;
-    instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
-    instance->encoder.is_running = false;
-
     instance->manufacture_from_file = furi_string_alloc();
-
+    instance->upload_max = KEELOQ_UPLOAD_FRAME;
+    instance->te = subghz_protocol_keeloq_const.te_short;
     return instance;
 }
 
@@ -155,7 +372,7 @@ static bool subghz_protocol_keeloq_gen_data(
     }
     // add gendata part
     ProgMode prog_mode = subghz_custom_btn_get_prog_mode();
-    if(!skip_btn_check && (keeloq_counter_mode != 7)) {
+    if(!skip_btn_check && !keeloq_counter_mode_is_pack()) {
         // Save original button
         if(subghz_custom_btn_get_original() == 0) {
             subghz_custom_btn_set_original(btn);
@@ -168,12 +385,15 @@ static bool subghz_protocol_keeloq_gen_data(
             instance->manufacture_name = "Aprimatic";
         } else if(prog_mode == PROG_MODE_KEELOQ_DEA_MIO) {
             instance->manufacture_name = "Dea_Mio";
+        } else if(prog_mode == PROG_MODE_KEELOQ_ERREKA) {
+            instance->manufacture_name = "Erreka";
         }
-        // Custom button (programming mode button) for BFT, Aprimatic, Dea_Mio
+        // Custom button (programming mode button) for BFT, Aprimatic, Dea_Mio, Erreka
         uint8_t klq_last_custom_btn = 0xA;
         if((strcmp(instance->manufacture_name, "BFT") == 0) ||
            (strcmp(instance->manufacture_name, "Aprimatic") == 0) ||
            (strcmp(instance->manufacture_name, "Dea_Mio") == 0) ||
+           (strcmp(instance->manufacture_name, "Erreka") == 0) ||
            (strcmp(instance->manufacture_name, "NICE_MHOUSE") == 0)) {
             klq_last_custom_btn = 0xF;
         } else if(
@@ -184,6 +404,7 @@ static bool subghz_protocol_keeloq_gen_data(
             klq_last_custom_btn = 0xB;
         } else if(
             (strcmp(instance->manufacture_name, "Novoferm") == 0) ||
+            (strcmp(instance->manufacture_name, "FAAC_FIX") == 0) ||
             (strcmp(instance->manufacture_name, "Stilmatic") == 0)) {
             klq_last_custom_btn = 0x9;
         } else if(
@@ -200,10 +421,19 @@ static bool subghz_protocol_keeloq_gen_data(
     }
     // end gendata part
     // override button if we change it with signal settings button editor
-    if(subghz_block_generic_global_button_override_get(&btn))
+    if(subghz_block_generic_global_button_override_get(&btn)) {
         FURI_LOG_D(TAG, "Button sucessfully changed to 0x%X", btn);
+    }
 
-    uint32_t fix = (uint32_t)btn << 28 | instance->generic.serial;
+    uint32_t fix = 0;
+
+    if(strcmp(instance->manufacture_name, "Pecinin") == 0) {
+        // No button code in fix
+        fix = instance->generic.serial;
+    } else {
+        fix = (uint32_t)btn << 28 | instance->generic.serial;
+    }
+
     uint32_t hop = 0;
     uint64_t man = 0;
     uint64_t code_found_reverse;
@@ -231,11 +461,19 @@ static bool subghz_protocol_keeloq_gen_data(
         } else if(prog_mode == PROG_MODE_KEELOQ_DEA_MIO) {
             prog_mode = PROG_MODE_OFF;
         }
+    } else if(strcmp(instance->manufacture_name, "Erreka") == 0) {
+        // Erreka programming mode on / off conditions
+        if(btn == 0xF) {
+            prog_mode = PROG_MODE_KEELOQ_ERREKA;
+        } else if(prog_mode == PROG_MODE_KEELOQ_ERREKA) {
+            prog_mode = PROG_MODE_OFF;
+        }
     }
     subghz_custom_btn_set_prog_mode(prog_mode);
 
-    // If we using BFT programming mode we will trasmit its seed in hop part like original remote
-    if(prog_mode == PROG_MODE_KEELOQ_BFT) {
+    // In BFT and Erreka programming mode we transmit the seed in the hop part, in the clear,
+    // like the original remote does
+    if((prog_mode == PROG_MODE_KEELOQ_BFT) || (prog_mode == PROG_MODE_KEELOQ_ERREKA)) {
         hop = instance->generic.seed;
     } else if(prog_mode == PROG_MODE_KEELOQ_APRIMATIC) {
         // If we using Aprimatic programming mode we will trasmit some strange looking hop value, why? cuz manufacturer did it this way :)
@@ -322,13 +560,7 @@ static bool subghz_protocol_keeloq_gen_data(
         } else if(keeloq_counter_mode == 6) {
             // Mode 6 - Freeze counter
         } else {
-            // Mode 7 - Make 12 signals in row with mode 2
-            // + 0x3333 each time
-            if((instance->generic.cnt + 0x3333) > 0xFFFF) {
-                instance->generic.cnt = 0;
-            } else {
-                instance->generic.cnt += 0x3333;
-            }
+            // Pack modes set the counter per frame and leave the base alone, nothing to step
         }
     }
     if(prog_mode == PROG_MODE_OFF) {
@@ -378,8 +610,9 @@ static bool subghz_protocol_keeloq_gen_data(
                 (strcmp(instance->manufacture_name, "Pecinin") == 0) ||
                 (strcmp(instance->manufacture_name, "Steelmate") == 0) ||
                 (strcmp(instance->manufacture_name, "Cardin_S449") == 0) ||
-                (strcmp(instance->manufacture_name, "Stilmatic") == 0) ||
                 (strcmp(instance->manufacture_name, "Wisniowski") == 0) ||
+                (strcmp(instance->manufacture_name, "Wisniowski2") == 0) ||
+                (strcmp(instance->manufacture_name, "Wisniowski1Rv") == 0) ||
                 (strcmp(instance->manufacture_name, "ATA_PTX4") == 0) ||
                 (strcmp(instance->manufacture_name, "Fadini") == 0) ||
                 (strcmp(instance->manufacture_name, "Seav") == 0)) {
@@ -388,8 +621,7 @@ static bool subghz_protocol_keeloq_gen_data(
                 // Rosh, Rossi, Pecinin -> 12bit serial - simple learning
                 // Steelmate -> 12bit serial - normal learning
                 // Cardin_S449 -> 12bit serial - normal learning
-                // Stilmatic (r-tech) -> 12bit serial - normal learning
-                // Wisniowski -> 12bit serial - normal learning
+                // Wisniowski, Wisniowski2, Wisniowski1Rv -> 12bit serial - normal learning
                 // ATA_PTX4 -> 12bit serial - normal learning
                 // Fadini -> 12bit serial - simple learning
                 // Seav -> 12bit serial - normal learning
@@ -417,16 +649,44 @@ static bool subghz_protocol_keeloq_gen_data(
                 decrypt = btn << 28 | (0x1CE) << 16 | instance->generic.cnt;
                 // Centurion -> no serial in hop, uses fixed value 0x1CE - normal learning
             } else if(strcmp(instance->manufacture_name, "Monarch") == 0) {
-                decrypt = btn << 28 | (0x100) << 16 | instance->generic.cnt;
-                // Monarch -> no serial in hop, uses fixed value 0x100 - normal learning
+                // Monarch -> no serial in hop, fixed discriminator - normal learning.
+                // Value differs per remote, reuse the received one, seed holds it
+                uint16_t monarch_disc = (uint16_t)instance->generic.seed & 0xFFF;
+                if((monarch_disc != KEELOQ_MONARCH_DISCRIMINATOR_A) &&
+                   (monarch_disc != KEELOQ_MONARCH_DISCRIMINATOR_B)) {
+                    monarch_disc = KEELOQ_MONARCH_DISCRIMINATOR_A;
+                }
+                decrypt = btn << 28 | (uint32_t)monarch_disc << 16 | instance->generic.cnt;
+            } else if(
+                (strcmp(instance->manufacture_name, "Phantom_Hiland") == 0) ||
+                (strcmp(instance->manufacture_name, "FAAC_FIX") == 0)) {
+                // Phantom/Hiland and FAAC_FIX -> 10 bit serial in hop, top 2 disc bits from
+                // seed - normal learning
+                decrypt = btn << 28 |
+                          (uint32_t)subghz_protocol_keeloq_phantom_hiland_disc(
+                              instance->generic.serial, instance->generic.seed)
+                              << 16 |
+                          instance->generic.cnt;
+            } else if(strcmp(instance->manufacture_name, "Stilmatic") == 0) {
+                // Stilmatic (R-Tech, Grow Swing, etc.) -> 12 bit serial by default, with
+                // received 12 bit discriminator preserved in seed for 8/10/12 bit rebrands -
+                // normal learning
+                decrypt = btn << 28 |
+                          (uint32_t)subghz_protocol_keeloq_stilmatic_disc(
+                              instance->generic.serial, instance->generic.seed)
+                              << 16 |
+                          instance->generic.cnt;
+            } else if(strcmp(instance->manufacture_name, "KEY") == 0) {
+                // KEY -> no serial in hop, uses fixed value 0x2FF - simple learning
+                decrypt = btn << 28 | (KEELOQ_KEY_DISCRIMINATOR) << 16 | instance->generic.cnt;
             } else if(strcmp(instance->manufacture_name, "Dea_Mio") == 0) {
-                uint8_t first_disc_num = (instance->generic.serial >> 8) & 0xF;
-                uint8_t result_disc = (0xC + (first_disc_num % 4));
-                uint32_t dea_serial = (instance->generic.serial & 0xFF) |
-                                      (((uint32_t)result_disc) << 8);
-                decrypt = btn << 28 | (dea_serial & 0xFFF) << 16 | instance->generic.cnt;
-                // Dea_Mio -> modified serial in hop, uses last 3 digits modifying first one (example - 419 -> C19)
-                // (see formula in result_disc var) - simple learning
+                // Dea_Mio -> 10 bit serial in hop below the OVR bits, which are taken from the
+                // original remote when seed holds them - simple learning
+                decrypt = btn << 28 |
+                          (uint32_t)subghz_protocol_keeloq_dea_mio_disc(
+                              instance->generic.serial, instance->generic.seed)
+                              << 16 |
+                          instance->generic.cnt;
             }
             // Old type selector fixage for compatibilitiy with old signal files
             uint8_t kl_type_en = instance->keystore->kl_type;
@@ -468,11 +728,46 @@ static bool subghz_protocol_keeloq_gen_data(
                                 fix, manufacture_code->key);
                             hop = subghz_protocol_keeloq_common_encrypt(decrypt, man);
                             break;
-                        case KEELOQ_LEARNING_AERF:
-                            man = subghz_protocol_keeloq_common_learning_aerf(
+                        case KEELOQ_LEARNING_MAGIC_SERIAL_TYPE_2:
+                            //Magic Serial Type 2 learning
+                            man = subghz_protocol_keeloq_common_magic_serial_type2_learning(
                                 fix, manufacture_code->key);
                             hop = subghz_protocol_keeloq_common_encrypt(decrypt, man);
                             break;
+                        case KEELOQ_LEARNING_MAGIC_SERIAL_TYPE_3:
+                            //Magic Serial Type 3 learning
+                            man = subghz_protocol_keeloq_common_magic_serial_type3_learning(
+                                instance->generic.serial, manufacture_code->key);
+                            hop = subghz_protocol_keeloq_common_encrypt(decrypt, man);
+                            break;
+                        case KEELOQ_LEARNING_AERF:
+                            man = subghz_protocol_keeloq_common_learning_aerf(
+                                fix, manufacture_code->key);
+                            /* The decoder undoes this with the round-limited variant, so the
+                             * encoder has to use the matching limited encryption. */
+                            hop = subghz_protocol_keeloq_common_encrypt_derived(
+                                decrypt, man, KEELOQ_NL_EXTEND_LIMIT_AERF_ENC);
+                            break;
+                        case KEELOQ_LEARNING_JCM_GEN2:
+                            man = subghz_protocol_keeloq_common_learning_jcm_gen2(
+                                fix, (uint8_t)instance->generic.seed, manufacture_code->key);
+                            hop = subghz_protocol_keeloq_common_encrypt(decrypt, man);
+                            break;
+                        case KEELOQ_LEARNING_STAGNOLI:
+                            man = subghz_protocol_keeloq_common_learning_stagnoli(
+                                fix, manufacture_code->key);
+                            hop = subghz_protocol_keeloq_common_encrypt(decrypt, man);
+                            break;
+                        case KEELOQ_LEARNING_TELCOMA_TABLE_HI: {
+                            uint32_t telcoma_table[4] = {0};
+                            if(subghz_protocol_keeloq_common_get_telcoma_table(
+                                   instance->keystore, telcoma_table)) {
+                                man = subghz_protocol_keeloq_common_learning_telcoma_table(
+                                    fix, telcoma_table);
+                                hop = subghz_protocol_keeloq_common_encrypt(decrypt, man);
+                            }
+                            break;
+                        }
                         case KEELOQ_LEARNING_ERREKA:
                             man = subghz_protocol_keeloq_common_learning_erreka(
                                 fix, instance->generic.seed, manufacture_code->key);
@@ -517,7 +812,8 @@ static bool subghz_protocol_keeloq_gen_data(
                 }
         }
     }
-    if(hop || (prog_mode == PROG_MODE_KEELOQ_DEA_MIO) || (prog_mode == PROG_MODE_KEELOQ_BFT)) {
+    if(hop || (prog_mode == PROG_MODE_KEELOQ_DEA_MIO) || (prog_mode == PROG_MODE_KEELOQ_BFT) ||
+       (prog_mode == PROG_MODE_KEELOQ_ERREKA)) {
         // If we have hop - we will save it to generic data var that will be used later in transmission
         uint64_t yek = (uint64_t)fix << 32 | hop;
         instance->generic.data =
@@ -574,58 +870,98 @@ bool subghz_protocol_keeloq_seed_create_data(
     return false;
 }
 
+static void subghz_protocol_encoder_keeloq_upload_reserve(
+    SubGhzProtocolEncoderKeeloq* instance,
+    size_t size) {
+    if(instance->upload_max >= size) {
+        return;
+    }
+    free(instance->encoder.upload);
+    instance->encoder.upload = malloc(size * sizeof(LevelDuration));
+    instance->upload_max = size;
+}
+
 static size_t subghz_protocol_encoder_keeloq_encode_to_timings(
     SubGhzProtocolEncoderKeeloq* instance,
     uint8_t btn,
     bool counter_up,
     size_t index) {
     furi_assert(instance);
+    furi_check(index + KEELOQ_UPLOAD_FRAME <= instance->upload_max);
     // Generate new key
     if(!subghz_protocol_keeloq_gen_data(instance, btn, counter_up, false)) {
         return 0;
     }
 
-    uint32_t gap_duration = subghz_protocol_keeloq_const.te_short * 40;
+    // Superrollo GW60 (HCS361) has its own framing (Te=450, asymmetric preamble
+    // Te/2Te, a 10*Te sync pulse, and a 67-bit frame = 64 payload + VLOW + 2-bit
+    // CRC). Timings differ from KeeLoq's, so emit it explicitly.
+    if(strcmp(instance->manufacture_name, "Superrollo") == 0) {
+        const uint32_t t = 450;
+        for(uint8_t i = 0; i < 9; i++) { // preamble: 9x (Te HIGH / 2Te LOW)
+            instance->encoder.upload[index++] = level_duration_make(true, t);
+            instance->encoder.upload[index++] = level_duration_make(false, t * 2);
+        }
+        instance->encoder.upload[index++] = level_duration_make(true, t * 10); // sync HIGH
+        instance->encoder.upload[index++] = level_duration_make(false, t * 10); // sync LOW
+        // 2-bit CRC over the 64 payload bits (LSB..MSB) plus VLOW(=1)
+        uint64_t w0 = subghz_protocol_blocks_reverse_key(instance->generic.data, 64);
+        uint8_t crc0 = 0, crc1 = 0;
+        for(uint8_t i = 0; i < 65; i++) {
+            uint8_t din = (i < 64) ? (uint8_t)((w0 >> i) & 1) : 1;
+            uint8_t nc1 = crc0 ^ din;
+            crc0 = (nc1 ^ crc1) & 1;
+            crc1 = nc1 & 1;
+        }
+        // 64 data bits (MSB first) + VLOW + CRC0 + CRC1; PWM 1=Te/2Te, 0=2Te/Te
+        for(uint8_t i = 67; i > 0; i--) {
+            uint8_t bit = (i > 3)  ? bit_read(instance->generic.data, i - 4) :
+                          (i == 3) ? 1 :
+                          (i == 2) ? crc0 :
+                                     crc1;
+            instance->encoder.upload[index++] = level_duration_make(true, bit ? t : t * 2);
+            instance->encoder.upload[index++] = level_duration_make(false, bit ? t * 2 : t);
+        }
+        instance->encoder.upload[index++] = level_duration_make(true, t); // trailing HIGH
+        instance->encoder.upload[index++] = level_duration_make(false, t * 18); // guard
+        return index;
+    }
+
+    // Te comes from the file (400 standard, 200 half rate), so a capture replays at the
+    // rate it was received at.
+    const uint32_t te_short = instance->te;
+    const uint32_t te_long = instance->te * 2;
+
+    uint32_t gap_duration = te_short * 40;
     if((strcmp(instance->manufacture_name, "Sommer") == 0)) {
-        gap_duration = subghz_protocol_keeloq_const.te_short * 29;
+        gap_duration = te_short * 29;
     }
 
     //Send header
     for(uint8_t i = 11; i > 0; i--) {
-        instance->encoder.upload[index++] =
-            level_duration_make(true, (uint32_t)subghz_protocol_keeloq_const.te_short);
-        instance->encoder.upload[index++] =
-            level_duration_make(false, (uint32_t)subghz_protocol_keeloq_const.te_short);
+        instance->encoder.upload[index++] = level_duration_make(true, te_short);
+        instance->encoder.upload[index++] = level_duration_make(false, te_short);
     }
-    instance->encoder.upload[index++] =
-        level_duration_make(true, (uint32_t)subghz_protocol_keeloq_const.te_short);
-    instance->encoder.upload[index++] =
-        level_duration_make(false, (uint32_t)subghz_protocol_keeloq_const.te_short * 10);
+    instance->encoder.upload[index++] = level_duration_make(true, te_short);
+    instance->encoder.upload[index++] = level_duration_make(false, te_short * 10);
 
     //Send key data
     for(uint8_t i = instance->generic.data_count_bit; i > 0; i--) {
         if(bit_read(instance->generic.data, i - 1)) {
             //send bit 1
-            instance->encoder.upload[index++] =
-                level_duration_make(true, (uint32_t)subghz_protocol_keeloq_const.te_short);
-            instance->encoder.upload[index++] =
-                level_duration_make(false, (uint32_t)subghz_protocol_keeloq_const.te_long);
+            instance->encoder.upload[index++] = level_duration_make(true, te_short);
+            instance->encoder.upload[index++] = level_duration_make(false, te_long);
         } else {
             //send bit 0
-            instance->encoder.upload[index++] =
-                level_duration_make(true, (uint32_t)subghz_protocol_keeloq_const.te_long);
-            instance->encoder.upload[index++] =
-                level_duration_make(false, (uint32_t)subghz_protocol_keeloq_const.te_short);
+            instance->encoder.upload[index++] = level_duration_make(true, te_long);
+            instance->encoder.upload[index++] = level_duration_make(false, te_short);
         }
     }
     // +send 2 status bit
-    instance->encoder.upload[index++] =
-        level_duration_make(true, (uint32_t)subghz_protocol_keeloq_const.te_short);
-    instance->encoder.upload[index++] =
-        level_duration_make(false, (uint32_t)subghz_protocol_keeloq_const.te_long);
+    instance->encoder.upload[index++] = level_duration_make(true, te_short);
+    instance->encoder.upload[index++] = level_duration_make(false, te_long);
     // send end
-    instance->encoder.upload[index++] =
-        level_duration_make(true, (uint32_t)subghz_protocol_keeloq_const.te_short);
+    instance->encoder.upload[index++] = level_duration_make(true, te_short);
     instance->encoder.upload[index++] = level_duration_make(false, gap_duration);
 
     return index;
@@ -648,30 +984,28 @@ static bool
        subghz_block_generic_global.btn_need_override)
         bypass = true;
 
-    // Create mode7 upload only if counter and button was not changed by SignalSettings menu
-    if(keeloq_counter_mode == 7 && !bypass) {
-        uint16_t temp_cnt = instance->generic.cnt;
+    // Create pack upload only if counter and button was not changed by SignalSettings menu
+    if(keeloq_counter_mode_is_pack() && !bypass) {
+        // The base counter is not advanced, so every press sends the same pack and pulls
+        // the receiver back to the same place
+        const KeeloqResyncPack* pack = keeloq_counter_mode_pack();
+        const size_t frames = keeloq_resync_pack_frames(pack);
+        furi_check(frames <= KEELOQ_UPLOAD_PACK_FRAMES);
+        subghz_protocol_encoder_keeloq_upload_reserve(instance, frames * KEELOQ_UPLOAD_FRAME);
+        const uint16_t base_cnt = (uint16_t)instance->generic.cnt;
         instance->encoder.repeat = 1;
-        for(uint8_t i = 7; i > 0; i--) {
-            if(i == 3) {
-                instance->generic.cnt = 0x0000;
+        for(uint8_t i = 0; i < pack->count; i++) {
+            instance->generic.cnt = pack->absolute ? pack->frames[i].offset :
+                                                     (uint16_t)(base_cnt + pack->frames[i].offset);
+            const uint8_t frame_btn = pack->frames[i].real_btn ? btn : (uint8_t)0x00;
+            for(uint8_t r = 0; r < pack->frames[i].repeat; r++) {
                 upindex = subghz_protocol_encoder_keeloq_encode_to_timings(
-                    instance, (uint8_t)0x00, false, upindex);
-                continue;
-            } else if(i == 2) {
-                instance->generic.cnt = temp_cnt;
-                upindex = subghz_protocol_encoder_keeloq_encode_to_timings(
-                    instance, btn, false, upindex);
-                continue;
-            } else if(i == 1) {
-                instance->generic.cnt = temp_cnt + 1;
-                upindex = subghz_protocol_encoder_keeloq_encode_to_timings(
-                    instance, btn, false, upindex);
-                continue;
+                    instance, frame_btn, false, upindex);
             }
-            upindex = subghz_protocol_encoder_keeloq_encode_to_timings(
-                instance, (uint8_t)0x00, true, upindex);
         }
+        // Restore base counter into the key written back to the file
+        instance->generic.cnt = base_cnt;
+        subghz_protocol_keeloq_gen_data(instance, btn, false, true);
         instance->encoder.size_upload = upindex;
         return true;
     } else {
@@ -745,6 +1079,17 @@ SubGhzProtocolStatus
             break;
         }
 
+        uint32_t tmp_te;
+        instance->te = subghz_protocol_keeloq_const.te_short;
+        if(flipper_format_read_uint32(flipper_format, "TE", &tmp_te, 1)) {
+            instance->te = subghz_protocol_keeloq_te_sanitize(tmp_te);
+        }
+
+        if(!flipper_format_rewind(flipper_format)) {
+            FURI_LOG_E(TAG, "Rewind error");
+            break;
+        }
+
         uint32_t tmp_counter_mode;
         if(flipper_format_read_uint32(flipper_format, "CounterMode", &tmp_counter_mode, 1)) {
             keeloq_counter_mode = (uint8_t)tmp_counter_mode;
@@ -795,33 +1140,14 @@ void subghz_protocol_encoder_keeloq_stop(void* context) {
     instance->encoder.front = 0; // reset position
 }
 
-LevelDuration subghz_protocol_encoder_keeloq_yield(void* context) {
-    SubGhzProtocolEncoderKeeloq* instance = context;
-
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-
-    LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
-        instance->encoder.front = 0;
-    }
-
-    return ret;
-}
-
 void* subghz_protocol_decoder_keeloq_alloc(SubGhzEnvironment* environment) {
-    SubGhzProtocolDecoderKeeloq* instance = malloc(sizeof(SubGhzProtocolDecoderKeeloq));
-    instance->base.protocol = &subghz_protocol_keeloq;
-    instance->generic.protocol_name = instance->base.protocol->name;
+    SubGhzProtocolDecoderKeeloq* instance = subghz_protocol_decoder_common_alloc(
+        sizeof(SubGhzProtocolDecoderKeeloq), &subghz_protocol_keeloq);
     instance->keystore = subghz_environment_get_keystore(environment);
     instance->manufacture_from_file = furi_string_alloc();
+    instance->te = subghz_protocol_keeloq_const.te_short;
 
     subghz_custom_btn_set_prog_mode(PROG_MODE_OFF);
-
     return instance;
 }
 
@@ -842,6 +1168,11 @@ void subghz_protocol_decoder_keeloq_reset(void* context) {
     instance->keystore->kl_type = 0;
     // Reset seed?
     instance->generic.seed = 0;
+    // Reset data and header count
+    // TODO: Verify if its safe to reset generic here (tested fine, but there might be some edge cases?)
+    instance->generic.data = 0;
+    instance->header_count = 0;
+    instance->te = subghz_protocol_keeloq_const.te_short;
 }
 
 void subghz_protocol_decoder_keeloq_feed(void* context, bool level, uint32_t duration) {
@@ -850,29 +1181,61 @@ void subghz_protocol_decoder_keeloq_feed(void* context, bool level, uint32_t dur
 
     switch(instance->decoder.parser_step) {
     case KeeloqDecoderStepReset:
-        if((level) && DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short) <
-                          subghz_protocol_keeloq_const.te_delta) {
+        // The preamble is accepted at either rate; which one it is gets decided by the
+        // sync gap below, so a pulse in the band shared by 400+-180 and 200+-90 does not
+        // have to be resolved here. The preamble alone never reports a frame.
+        if((level) && ((DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short) <
+                        subghz_protocol_keeloq_const.te_delta) ||
+                       (DURATION_DIFF(duration, KEELOQ_TE_FAST) <
+                        subghz_protocol_keeloq_te_delta(KEELOQ_TE_FAST)))) {
             instance->decoder.parser_step = KeeloqDecoderStepCheckPreambula;
             instance->header_count++;
+        } else if(
+            (level) && (instance->header_count > 2) &&
+            (DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short * 10) <
+             subghz_protocol_keeloq_const.te_delta * 10)) {
+            // Superrollo GW60 (HCS361): 10*Te HIGH sync pulse before the sync gap
+            instance->decoder.parser_step = KeeloqDecoderStepCheckPreambula;
         }
         break;
     case KeeloqDecoderStepCheckPreambula:
-        if((!level) && (DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short) <
-                        subghz_protocol_keeloq_const.te_delta)) {
+        if((!level) && ((DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short) <
+                         subghz_protocol_keeloq_const.te_delta) ||
+                        // Superrollo GW60 asymmetric preamble: LOW is 2*Te
+                        (DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short * 2) <
+                         subghz_protocol_keeloq_const.te_delta) ||
+                        // half rate preamble LOW
+                        (DURATION_DIFF(duration, KEELOQ_TE_FAST) <
+                         subghz_protocol_keeloq_te_delta(KEELOQ_TE_FAST)))) {
             instance->decoder.parser_step = KeeloqDecoderStepReset;
             break;
         }
-        if((instance->header_count > 2) &&
-           (DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short * 10) <
-            subghz_protocol_keeloq_const.te_delta * 10)) {
-            // Found header
-            instance->decoder.parser_step = KeeloqDecoderStepSaveDuration;
-            instance->decoder.decode_data = 0;
-            instance->decoder.decode_count_bit = 0;
-        } else {
-            instance->decoder.parser_step = KeeloqDecoderStepReset;
-            instance->header_count = 0;
+        if(instance->header_count > 2) {
+            // Half rate first, on its own narrow band; otherwise the standard rate on
+            // exactly the band it has always accepted.
+            uint32_t te = 0;
+            if(DURATION_DIFF(duration, KEELOQ_TE_FAST * 10) < KEELOQ_TE_FAST_GAP_DELTA) {
+                // The gap is 10*Te by definition, so this measures the encoder's real Te
+                // rather than assuming the nominal 200us.
+                te = duration / 10;
+            } else if(
+                (duration >= KEELOQ_TE_STD_GAP_MIN) &&
+                (duration < ((uint32_t)subghz_protocol_keeloq_const.te_short +
+                             (uint32_t)subghz_protocol_keeloq_const.te_delta) *
+                                10)) {
+                te = subghz_protocol_keeloq_const.te_short;
+            }
+            if(te != 0) {
+                // Found header
+                instance->te = te;
+                instance->decoder.parser_step = KeeloqDecoderStepSaveDuration;
+                instance->decoder.decode_data = 0;
+                instance->decoder.decode_count_bit = 0;
+                break;
+            }
         }
+        instance->decoder.parser_step = KeeloqDecoderStepReset;
+        instance->header_count = 0;
         break;
     case KeeloqDecoderStepSaveDuration:
         if(level) {
@@ -882,14 +1245,17 @@ void subghz_protocol_decoder_keeloq_feed(void* context, bool level, uint32_t dur
         break;
     case KeeloqDecoderStepCheckDuration:
         if(!level) {
-            if(duration >= ((uint32_t)subghz_protocol_keeloq_const.te_short * 2 +
-                            subghz_protocol_keeloq_const.te_delta)) {
+            const uint32_t te_delta = subghz_protocol_keeloq_te_delta(instance->te);
+            const uint32_t period_delta = (instance->te == subghz_protocol_keeloq_const.te_short) ?
+                                              (te_delta * 2) :
+                                              ((te_delta * 3) / 2);
+            if(duration >= (instance->te * 2 + te_delta)) {
                 // Found end TX
                 instance->decoder.parser_step = KeeloqDecoderStepReset;
                 if((instance->decoder.decode_count_bit >=
                     subghz_protocol_keeloq_const.min_count_bit_for_found) &&
                    (instance->decoder.decode_count_bit <=
-                    subghz_protocol_keeloq_const.min_count_bit_for_found + 2)) {
+                    subghz_protocol_keeloq_const.min_count_bit_for_found + 3)) {
                     if(instance->generic.data != instance->decoder.decode_data) {
                         instance->generic.data = instance->decoder.decode_data;
                         instance->generic.data_count_bit =
@@ -903,10 +1269,10 @@ void subghz_protocol_decoder_keeloq_feed(void* context, bool level, uint32_t dur
                 }
                 break;
             } else if(
-                (DURATION_DIFF(instance->decoder.te_last, subghz_protocol_keeloq_const.te_short) <
-                 subghz_protocol_keeloq_const.te_delta) &&
-                (DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_long) <
-                 subghz_protocol_keeloq_const.te_delta * 2)) {
+                (DURATION_DIFF(instance->decoder.te_last, instance->te) < te_delta) &&
+                (DURATION_DIFF(duration, instance->te * 2) < te_delta * 2) &&
+                (DURATION_DIFF(instance->decoder.te_last + duration, instance->te * 3) <
+                 period_delta)) {
                 if(instance->decoder.decode_count_bit <
                    subghz_protocol_keeloq_const.min_count_bit_for_found) {
                     subghz_protocol_blocks_add_bit(&instance->decoder, 1);
@@ -915,10 +1281,10 @@ void subghz_protocol_decoder_keeloq_feed(void* context, bool level, uint32_t dur
                 }
                 instance->decoder.parser_step = KeeloqDecoderStepSaveDuration;
             } else if(
-                (DURATION_DIFF(instance->decoder.te_last, subghz_protocol_keeloq_const.te_long) <
-                 subghz_protocol_keeloq_const.te_delta * 2) &&
-                (DURATION_DIFF(duration, subghz_protocol_keeloq_const.te_short) <
-                 subghz_protocol_keeloq_const.te_delta)) {
+                (DURATION_DIFF(instance->decoder.te_last, instance->te * 2) < te_delta * 2) &&
+                (DURATION_DIFF(duration, instance->te) < te_delta) &&
+                (DURATION_DIFF(instance->decoder.te_last + duration, instance->te * 3) <
+                 period_delta)) {
                 if(instance->decoder.decode_count_bit <
                    subghz_protocol_keeloq_const.min_count_bit_for_found) {
                     subghz_protocol_blocks_add_bit(&instance->decoder, 0);
@@ -987,6 +1353,118 @@ static inline bool subghz_protocol_keeloq_check_decrypt_centurion(
     return false;
 }
 
+// Monarch specific check
+// Constant discriminator like Centurion, but one of two values - remember which one so
+// the encoder can rebuild the same hop
+static inline bool subghz_protocol_keeloq_check_decrypt_monarch(
+    SubGhzBlockGeneric* instance,
+    uint32_t decrypt,
+    uint8_t btn) {
+    furi_assert(instance);
+
+    uint16_t disc = ((uint16_t)(decrypt >> 16)) & 0xFFF;
+    if((decrypt >> 28 == btn) &&
+       ((disc == KEELOQ_MONARCH_DISCRIMINATOR_A) || (disc == KEELOQ_MONARCH_DISCRIMINATOR_B))) {
+        instance->cnt = decrypt & 0x0000FFFF;
+        instance->seed = disc;
+        return true;
+    }
+    return false;
+}
+
+// Phantom/Hiland specific check - match the 10 serial bits of the discriminator and keep
+// the whole field in seed, the top 2 bits are not derivable from the serial
+static inline bool subghz_protocol_keeloq_check_decrypt_phantom_hiland(
+    SubGhzBlockGeneric* instance,
+    uint32_t decrypt,
+    uint8_t btn,
+    uint32_t fix) {
+    furi_assert(instance);
+
+    uint16_t disc = ((uint16_t)(decrypt >> 16)) & KEELOQ_PHANTOM_HILAND_DISC_MASK;
+    if((decrypt >> 28 == btn) && ((disc & KEELOQ_PHANTOM_HILAND_SERIAL_MASK) ==
+                                  (uint16_t)(fix & KEELOQ_PHANTOM_HILAND_SERIAL_MASK))) {
+        instance->cnt = decrypt & 0x0000FFFF;
+        instance->seed = disc;
+        return true;
+    }
+    return false;
+}
+
+// DEA Mio specific check - matches the same 8 serial bits the generic check does, so nothing
+// that decoded before stops decoding, but keeps the whole discriminator in seed: the OVR bits
+// above the serial are not derivable from it
+static inline bool subghz_protocol_keeloq_check_decrypt_dea_mio(
+    SubGhzBlockGeneric* instance,
+    uint32_t decrypt,
+    uint8_t btn,
+    uint16_t end_serial) {
+    furi_assert(instance);
+
+    uint16_t disc = ((uint16_t)(decrypt >> 16)) & KEELOQ_DEA_MIO_DISC_MASK;
+    if((decrypt >> 28 == btn) &&
+       ((disc & KEELOQ_DEA_MIO_MATCH_MASK) == (end_serial & KEELOQ_DEA_MIO_MATCH_MASK))) {
+        instance->cnt = decrypt & 0x0000FFFF;
+        instance->seed = disc;
+        return true;
+    }
+    return false;
+}
+
+// Stilmatic specific check - matches the low 8 serial bits so 8-bit, 10-bit, and 12-bit
+// rebrands all decode, and keeps the full 12-bit discriminator in seed
+static inline bool subghz_protocol_keeloq_check_decrypt_stilmatic(
+    SubGhzBlockGeneric* instance,
+    uint32_t decrypt,
+    uint8_t btn,
+    uint16_t end_serial) {
+    furi_assert(instance);
+
+    uint16_t disc = ((uint16_t)(decrypt >> 16)) & KEELOQ_STILMATIC_DISC_MASK;
+    if((decrypt >> 28 == btn) &&
+       ((disc & KEELOQ_STILMATIC_MATCH_MASK) == (end_serial & KEELOQ_STILMATIC_MATCH_MASK))) {
+        instance->cnt = decrypt & 0x0000FFFF;
+        instance->seed = disc;
+        return true;
+    }
+    return false;
+}
+
+// KEY specific check - constant discriminator, same situation as Monarch
+static inline bool subghz_protocol_keeloq_check_decrypt_key(
+    SubGhzBlockGeneric* instance,
+    uint32_t decrypt,
+    uint8_t btn) {
+    furi_assert(instance);
+
+    if((decrypt >> 28 == btn) &&
+       ((((uint16_t)(decrypt >> 16)) & 0xFFF) == KEELOQ_KEY_DISCRIMINATOR)) {
+        instance->cnt = decrypt & 0x0000FFFF;
+        return true;
+    }
+    return false;
+}
+
+// Pecinin specific check
+static inline bool subghz_protocol_keeloq_check_decrypt_pecinin(
+    SubGhzBlockGeneric* instance,
+    uint32_t decrypt,
+    uint32_t end_serial) {
+    furi_assert(instance);
+    if((((uint16_t)(decrypt >> 16)) & 0xFFF) == end_serial) {
+        instance->cnt = decrypt & 0x0000FFFF;
+        /*FURI_LOG_I(
+            "KL",
+            "decrypt: 0x%08lX, btn: %d, end_serial: 0x%03lX, cnt: %ld",
+            decrypt,
+            btn,
+            end_serial,
+            instance->cnt);*/
+        return true;
+    }
+    return false;
+}
+
 /** 
  * Checking the accepted code against the database manafacture key
  * @param instance Pointer to a SubGhzBlockGeneric* instance
@@ -1030,10 +1508,36 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller_selector(
                 case KEELOQ_LEARNING_SIMPLE:
                     // Simple Learning
                     decrypt = subghz_protocol_keeloq_common_decrypt(hop, manufacture_code->key);
-                    if(subghz_protocol_keeloq_check_decrypt(instance, decrypt, btn, end_serial)) {
-                        *manufacture_name = furi_string_get_cstr(manufacture_code->name);
-                        keystore->mfname = *manufacture_name;
-                        return decrypt;
+                    if((strcmp(furi_string_get_cstr(manufacture_code->name), "Pecinin") == 0)) {
+                        if(subghz_protocol_keeloq_check_decrypt_pecinin(
+                               instance, decrypt, (uint16_t)(fix & 0xFFF))) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            // Pecinin does not transmit button code in fix
+                            instance->btn = decrypt >> 28;
+                            return decrypt;
+                        }
+                    } else if((strcmp(furi_string_get_cstr(manufacture_code->name), "KEY") == 0)) {
+                        if(subghz_protocol_keeloq_check_decrypt_key(instance, decrypt, btn)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            return decrypt;
+                        }
+                    } else if((strcmp(furi_string_get_cstr(manufacture_code->name), "Dea_Mio") ==
+                               0)) {
+                        if(subghz_protocol_keeloq_check_decrypt_dea_mio(
+                               instance, decrypt, btn, end_serial)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            return decrypt;
+                        }
+                    } else {
+                        if(subghz_protocol_keeloq_check_decrypt(
+                               instance, decrypt, btn, end_serial)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            return decrypt;
+                        }
                     }
                     break;
                 case KEELOQ_LEARNING_NORMAL:
@@ -1044,6 +1548,31 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller_selector(
                     decrypt = subghz_protocol_keeloq_common_decrypt(hop, man);
                     if((strcmp(furi_string_get_cstr(manufacture_code->name), "Centurion") == 0)) {
                         if(subghz_protocol_keeloq_check_decrypt_centurion(instance, decrypt, btn)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            return decrypt;
+                        }
+                    } else if((strcmp(furi_string_get_cstr(manufacture_code->name), "Monarch") ==
+                               0)) {
+                        if(subghz_protocol_keeloq_check_decrypt_monarch(instance, decrypt, btn)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            return decrypt;
+                        }
+                    } else if(
+                        (strcmp(furi_string_get_cstr(manufacture_code->name), "Phantom_Hiland") ==
+                         0) ||
+                        (strcmp(furi_string_get_cstr(manufacture_code->name), "FAAC_FIX") == 0)) {
+                        if(subghz_protocol_keeloq_check_decrypt_phantom_hiland(
+                               instance, decrypt, btn, fix)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            return decrypt;
+                        }
+                    } else if((strcmp(furi_string_get_cstr(manufacture_code->name), "Stilmatic") ==
+                               0)) {
+                        if(subghz_protocol_keeloq_check_decrypt_stilmatic(
+                               instance, decrypt, btn, end_serial)) {
                             *manufacture_name = furi_string_get_cstr(manufacture_code->name);
                             keystore->mfname = *manufacture_name;
                             return decrypt;
@@ -1187,6 +1716,44 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller_selector(
                         return decrypt;
                     }
                     break;
+                case KEELOQ_LEARNING_JCM_GEN2:
+                    // The second input byte is not carried in the packet, brute force it.
+                    for(uint32_t jcm_seed = 0; jcm_seed < 0x100u; jcm_seed++) {
+                        man = subghz_protocol_keeloq_common_learning_jcm_gen2(
+                            fix, (uint8_t)jcm_seed, manufacture_code->key);
+                        decrypt = subghz_protocol_keeloq_common_decrypt(hop, man);
+                        if(subghz_protocol_keeloq_check_decrypt(
+                               instance, decrypt, btn, end_serial)) {
+                            *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                            keystore->mfname = *manufacture_name;
+                            instance->seed = jcm_seed;
+                            return decrypt;
+                        }
+                    }
+                    break;
+                case KEELOQ_LEARNING_STAGNOLI:
+                    man = subghz_protocol_keeloq_common_learning_stagnoli(
+                        fix, manufacture_code->key);
+                    decrypt = subghz_protocol_keeloq_common_decrypt(hop, man);
+                    if(subghz_protocol_keeloq_check_decrypt(instance, decrypt, btn, end_serial)) {
+                        *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                        keystore->mfname = *manufacture_name;
+                        return decrypt;
+                    }
+                    break;
+                case KEELOQ_LEARNING_TELCOMA_TABLE_HI: {
+                    uint32_t telcoma_table[4] = {0};
+                    if(!subghz_protocol_keeloq_common_get_telcoma_table(keystore, telcoma_table))
+                        break;
+                    man = subghz_protocol_keeloq_common_learning_telcoma_table(fix, telcoma_table);
+                    decrypt = subghz_protocol_keeloq_common_decrypt(hop, man);
+                    if(subghz_protocol_keeloq_check_decrypt(instance, decrypt, btn, end_serial)) {
+                        *manufacture_name = furi_string_get_cstr(manufacture_code->name);
+                        keystore->mfname = *manufacture_name;
+                        return decrypt;
+                    }
+                    break;
+                }
                 case KEELOQ_LEARNING_UNKNOWN:
                     // Simple Learning
                     decrypt = subghz_protocol_keeloq_common_decrypt(hop, manufacture_code->key);
@@ -1365,6 +1932,11 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller(
         *manufacture_name = "Dea_Mio";
         keystore->mfname = *manufacture_name;
         instance->cnt = temp_counter;
+    } else if(prog_mode == PROG_MODE_KEELOQ_ERREKA) {
+        // When we are in prog mode we should fix mfname and apply temp counter
+        *manufacture_name = "Erreka";
+        keystore->mfname = *manufacture_name;
+        instance->cnt = temp_counter;
     } else {
         // Counter protection
         furi_crash("Unsupported Prog Mode");
@@ -1372,7 +1944,9 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller(
 
     // Get serial and button code from FIX part of the key
     instance->serial = key_fix & 0x0FFFFFFF;
-    instance->btn = key_fix >> 28;
+    if(strcmp(*manufacture_name, "Pecinin") != 0) {
+        instance->btn = key_fix >> 28;
+    }
 
     // Save original button for later use
     if(subghz_custom_btn_get_original() == 0) {
@@ -1382,13 +1956,6 @@ static uint32_t subghz_protocol_keeloq_check_remote_controller(
     subghz_custom_btn_set_max(4);
 
     return resdecrypt;
-}
-
-uint32_t subghz_protocol_decoder_keeloq_get_hash_data(void* context) {
-    furi_assert(context);
-    SubGhzProtocolDecoderKeeloq* instance = context;
-    return subghz_protocol_blocks_get_hash_data_long(
-        &instance->decoder, (instance->decoder.decode_count_bit / 8) + 1);
 }
 
 SubGhzProtocolStatus subghz_protocol_decoder_keeloq_serialize(
@@ -1404,7 +1971,16 @@ SubGhzProtocolStatus subghz_protocol_decoder_keeloq_serialize(
     subghz_protocol_keeloq_check_remote_controller(
         &instance->generic, instance->keystore, &instance->manufacture_name);
 
-    if(strcmp(instance->manufacture_name, "BFT") == 0) {
+    // Monarch, Phantom/Hiland, FAAC_FIX, Dea_Mio and Stilmatic keep their discriminator in seed,
+    // so it has to be saved like the BFT seed. Erreka needs its seed kept too, without it the
+    // hops cannot be rebuilt.
+    if((strcmp(instance->manufacture_name, "BFT") == 0) ||
+       (strcmp(instance->manufacture_name, "Erreka") == 0) ||
+       (strcmp(instance->manufacture_name, "Monarch") == 0) ||
+       (strcmp(instance->manufacture_name, "Phantom_Hiland") == 0) ||
+       (strcmp(instance->manufacture_name, "FAAC_FIX") == 0) ||
+       (strcmp(instance->manufacture_name, "Dea_Mio") == 0) ||
+       (strcmp(instance->manufacture_name, "Stilmatic") == 0)) {
         uint8_t seed_data[sizeof(uint32_t)] = {0};
         for(size_t i = 0; i < sizeof(uint32_t); i++) {
             seed_data[sizeof(uint32_t) - i - 1] = (instance->generic.seed >> i * 8) & 0xFF;
@@ -1423,6 +1999,15 @@ SubGhzProtocolStatus subghz_protocol_decoder_keeloq_serialize(
            flipper_format, "Manufacture", instance->manufacture_name)) {
         FURI_LOG_E(TAG, "DECODER Serialize: Unable to add manufacture name");
         res = SubGhzProtocolStatusError;
+    }
+    // Written only for the half rate, so standard captures keep the exact file layout they
+    // have always had and stay readable by older builds.
+    uint32_t te_nominal = subghz_protocol_keeloq_te_nominal(instance->te);
+    if((res == SubGhzProtocolStatusOk) && (te_nominal != subghz_protocol_keeloq_const.te_short)) {
+        if(!flipper_format_write_uint32(flipper_format, "TE", &te_nominal, 1)) {
+            FURI_LOG_E(TAG, "DECODER Serialize: Unable to add TE");
+            res = SubGhzProtocolStatusError;
+        }
     }
     return res;
 }
@@ -1480,6 +2065,17 @@ SubGhzProtocolStatus
             }
         } else {
             FURI_LOG_D(TAG, "DECODER: Missing Manufacture");
+        }
+
+        if(!flipper_format_rewind(flipper_format)) {
+            FURI_LOG_E(TAG, "Rewind error");
+            break;
+        }
+
+        uint32_t tmp_te;
+        instance->te = subghz_protocol_keeloq_const.te_short;
+        if(flipper_format_read_uint32(flipper_format, "TE", &tmp_te, 1)) {
+            instance->te = subghz_protocol_keeloq_te_sanitize(tmp_te);
         }
 
         if(!flipper_format_rewind(flipper_format)) {
@@ -1671,18 +2267,22 @@ void subghz_protocol_decoder_keeloq_get_string(void* context, FuriString* output
     subghz_block_generic_global.current_btn = instance->generic.btn;
     subghz_block_generic_global.btn_length_bit = 4;
 
+    const char* bit_suffix =
+        (subghz_protocol_keeloq_te_nominal(instance->te) == KEELOQ_TE_FAST) ? "b HR" : "bit";
+
     if(strcmp(instance->manufacture_name, "AN-Motors") == 0) {
         // No counter only pseudo counter
         subghz_block_generic_global.cnt_is_available = false;
         furi_string_cat_printf(
             output,
-            "%s %dbit\r\n"
+            "%s %d%s\r\n"
             "Key:%08lX%08lX\r\n"
             "Fix:0x%08lX PsCn:%04lX\r\n"
             "Hop:0x%08lX    Btn:%01X\r\n"
             "MF:%s",
             instance->generic.protocol_name,
             instance->generic.data_count_bit,
+            bit_suffix,
             code_found_hi,
             code_found_lo,
             code_found_reverse_hi,
@@ -1697,13 +2297,14 @@ void subghz_protocol_decoder_keeloq_get_string(void* context, FuriString* output
         subghz_block_generic_global.current_cnt = instance->generic.cnt;
         furi_string_cat_printf(
             output,
-            "%s %dbit\r\n"
+            "%s %d%s\r\n"
             "Key:%08lX%08lX\r\n"
             "Fix:0x%08lX    Cnt:%04lX\r\n"
             "Hop:0x%08lX    Btn:%01X\r\n"
             "MF:%s",
             instance->generic.protocol_name,
             instance->generic.data_count_bit,
+            bit_suffix,
             code_found_hi,
             code_found_lo,
             code_found_reverse_hi,
@@ -1720,16 +2321,17 @@ void subghz_protocol_decoder_keeloq_get_string(void* context, FuriString* output
         subghz_block_generic_global.current_cnt = instance->generic.cnt;
 
         ProgMode prog_mode = subghz_custom_btn_get_prog_mode();
-        if(prog_mode == PROG_MODE_KEELOQ_BFT) {
+        if((prog_mode == PROG_MODE_KEELOQ_BFT) || (prog_mode == PROG_MODE_KEELOQ_ERREKA)) {
             furi_string_cat_printf(
                 output,
-                "%s %dbit\r\n"
+                "%s %d%s\r\n"
                 "Key:%08lX%08lX\r\n"
                 "Fix:0x%08lX    Cnt:%04lX\r\n"
                 "Hop:0x%08lX    Btn:%01X\r\n"
                 "MF:%s PRG Sd:%08lX",
                 instance->generic.protocol_name,
                 instance->generic.data_count_bit,
+                bit_suffix,
                 code_found_hi,
                 code_found_lo,
                 code_found_reverse_hi,
@@ -1741,13 +2343,14 @@ void subghz_protocol_decoder_keeloq_get_string(void* context, FuriString* output
         } else {
             furi_string_cat_printf(
                 output,
-                "%s %dbit\r\n"
+                "%s %d%s\r\n"
                 "Key:%08lX%08lX\r\n"
                 "Fix:0x%08lX    Cnt:%04lX\r\n"
                 "Hop:0x%08lX    Btn:%01X\r\n"
                 "MF:%s Sd:%08lX",
                 instance->generic.protocol_name,
                 instance->generic.data_count_bit,
+                bit_suffix,
                 code_found_hi,
                 code_found_lo,
                 code_found_reverse_hi,
@@ -1757,19 +2360,47 @@ void subghz_protocol_decoder_keeloq_get_string(void* context, FuriString* output
                 instance->manufacture_name,
                 instance->generic.seed);
         }
+    } else if(
+        (strcmp(instance->manufacture_name, "Phantom_Hiland") == 0) ||
+        (strcmp(instance->manufacture_name, "FAAC_FIX") == 0) ||
+        (strcmp(instance->manufacture_name, "Dea_Mio") == 0) ||
+        (strcmp(instance->manufacture_name, "Stilmatic") == 0)) {
+        // Ds: the 12-bit discriminator preserved in seed
+        subghz_block_generic_global.cnt_is_available = true;
+        subghz_block_generic_global.cnt_length_bit = 16;
+        subghz_block_generic_global.current_cnt = instance->generic.cnt;
+        furi_string_cat_printf(
+            output,
+            "%s %d%s\r\n"
+            "Key:%08lX%08lX\r\n"
+            "Fix:0x%08lX    Cnt:%04lX\r\n"
+            "Hop:0x%08lX    Btn:%01X\r\n"
+            "MF:%s Ds:%03lX",
+            instance->generic.protocol_name,
+            instance->generic.data_count_bit,
+            bit_suffix,
+            code_found_hi,
+            code_found_lo,
+            code_found_reverse_hi,
+            instance->generic.cnt,
+            hopdecrypt,
+            instance->generic.btn,
+            instance->manufacture_name,
+            instance->generic.seed);
     } else if(strcmp(instance->manufacture_name, "Unknown") == 0) {
         // No counter info with unknown MF
         instance->generic.cnt = 0x0;
         subghz_block_generic_global.cnt_is_available = false;
         furi_string_cat_printf(
             output,
-            "%s %dbit\r\n"
+            "%s %d%s\r\n"
             "Key:%08lX%08lX\r\n"
             "Fix:0x%08lX    Cnt:????\r\n"
             "Hop:0x%08lX    Btn:%01X\r\n"
             "MF:%s",
             instance->generic.protocol_name,
             instance->generic.data_count_bit,
+            bit_suffix,
             code_found_hi,
             code_found_lo,
             code_found_reverse_hi,
@@ -1783,13 +2414,14 @@ void subghz_protocol_decoder_keeloq_get_string(void* context, FuriString* output
         subghz_block_generic_global.current_cnt = instance->generic.cnt;
         furi_string_cat_printf(
             output,
-            "%s %dbit\r\n"
+            "%s %d%s\r\n"
             "Key:%08lX%08lX\r\n"
             "Fix:0x%08lX    Cnt:%04lX\r\n"
             "Hop:0x%08lX    Btn:%01X\r\n"
             "MF:%s",
             instance->generic.protocol_name,
             instance->generic.data_count_bit,
+            bit_suffix,
             code_found_hi,
             code_found_lo,
             code_found_reverse_hi,

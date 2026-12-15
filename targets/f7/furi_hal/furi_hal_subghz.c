@@ -53,8 +53,9 @@ typedef struct {
     const GpioPin* async_mirror_pin;
 
     int32_t rolling_counter_mult;
-    bool extended_range : 1;
-    bool bypass_region  : 1;
+    bool extended_range   : 1;
+    bool bypass_region    : 1;
+    bool ext_leds_and_amp : 1;
 } FuriHalSubGhz;
 
 volatile FuriHalSubGhz furi_hal_subghz = {
@@ -64,6 +65,7 @@ volatile FuriHalSubGhz furi_hal_subghz = {
     .rolling_counter_mult = 1,
     .extended_range = false,
     .bypass_region = false,
+    .ext_leds_and_amp = true,
 };
 
 int32_t furi_hal_subghz_get_rolling_counter_mult(void) {
@@ -80,6 +82,14 @@ void furi_hal_subghz_set_extended_range(bool enabled) {
 
 bool furi_hal_subghz_get_extended_range(void) {
     return furi_hal_subghz.extended_range;
+}
+
+void furi_hal_subghz_set_ext_leds_and_amp(bool enabled) {
+    furi_hal_subghz.ext_leds_and_amp = enabled;
+}
+
+bool furi_hal_subghz_get_ext_leds_and_amp(void) {
+    return furi_hal_subghz.ext_leds_and_amp;
 }
 
 void furi_hal_subghz_set_bypass_region(bool enabled) {
@@ -921,6 +931,7 @@ void furi_hal_subghz_stop_async_tx(void) {
 
     free(furi_hal_subghz_async_tx.buffer);
 
+#ifndef LOGS_RELEASE_BUILD
     float duty_cycle =
         100.0f * (float)furi_hal_subghz_async_tx.duty_high /
         ((float)furi_hal_subghz_async_tx.duty_low + (float)furi_hal_subghz_async_tx.duty_high);
@@ -930,6 +941,7 @@ void furi_hal_subghz_stop_async_tx(void) {
         (double)furi_hal_subghz_async_tx.duty_high,
         (double)furi_hal_subghz_async_tx.duty_low,
         (double)duty_cycle);
+#endif
 
     furi_hal_subghz.state = SubGhzStateIdle;
 }

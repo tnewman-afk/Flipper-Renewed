@@ -1,5 +1,6 @@
 #include "nfc_cli_command_emulate.h"
 #include "helpers/nfc_cli_format.h"
+#include "../../helpers/mf_classic_nonce_setting.h"
 
 #include <nfc.h>
 #include <nfc_listener.h>
@@ -41,6 +42,7 @@ static const NfcProtocol supported_protocols[] = {
     NfcProtocolMfClassic,
     NfcProtocolSlix,
     NfcProtocolFelica,
+    NfcProtocolTexkom,
 };
 
 static bool nfc_cli_emulate_protocol_supports_emulation(NfcProtocol protocol) {
@@ -77,6 +79,11 @@ static void nfc_cli_emulate_execute(PipeSide* pipe, NfcCliActionContext* context
 
         const NfcDeviceData* data = nfc_device_get_data(instance->nfc_device, protocol);
         NfcListener* listener = nfc_listener_alloc(instance->nfc, protocol, data);
+
+        if(protocol == NfcProtocolMfClassic) {
+            const MfClassicListenerNonceMode mode = mf_classic_nonce_setting_apply(listener);
+            printf("PRNG: %s\r\n", mf_classic_nonce_setting_mode_name(mode));
+        }
 
         nfc_listener_start(listener, NULL, NULL);
         printf("\r\nEmulating. Press Ctrl+C to abort\r\n");

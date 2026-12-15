@@ -4,7 +4,6 @@ App(
     entry_point="cli_on_system_start",
     cdefines=["SRV_CLI"],
     sources=[
-        "cli_command_gpio.c",
         "cli_main_commands.c",
         "cli_main_shell.c",
     ],
@@ -104,39 +103,35 @@ App(
 )
 
 App(
+    appid="cli_gpio",
+    apptype=FlipperAppType.PLUGIN,
+    entry_point="cli_gpio_ep",
+    requires=["cli"],
+    sources=["cli_command_gpio.c"],
+)
+
+App(
     appid="cli_vibro",
-    targets=["f7"],
     apptype=FlipperAppType.PLUGIN,
     entry_point="cli_vibro_ep",
     requires=["cli"],
-    sources=["cli_main_commands.c"],
+    sources=["commands/vibro.c"],
 )
 
 App(
     appid="cli_led",
-    targets=["f7"],
     apptype=FlipperAppType.PLUGIN,
     entry_point="cli_led_ep",
     requires=["cli"],
-    sources=["cli_main_commands.c"],
-)
-
-App(
-    appid="cli_gpio",
-    targets=["f7"],
-    apptype=FlipperAppType.PLUGIN,
-    entry_point="cli_gpio_ep",
-    requires=["cli"],
-    sources=["cli_main_commands.c", "cli_command_gpio.c"],
+    sources=["commands/led.c"],
 )
 
 App(
     appid="cli_i2c",
-    targets=["f7"],
     apptype=FlipperAppType.PLUGIN,
     entry_point="cli_i2c_ep",
     requires=["cli"],
-    sources=["cli_main_commands.c"],
+    sources=["commands/i2c.c"],
 )
 
 App(

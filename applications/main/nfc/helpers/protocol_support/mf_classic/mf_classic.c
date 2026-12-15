@@ -1,12 +1,15 @@
 #include "mf_classic.h"
+#include "mf_classic_extra_scenes.h"
 #include "mf_classic_render.h"
 
 #include <nfc/protocols/mf_classic/mf_classic_poller.h>
+#include <nfc/protocols/mf_classic/mf_classic_listener.h>
 
 #include "nfc/nfc_app_i.h"
 
 #include "../nfc_protocol_support_common.h"
 #include "../nfc_protocol_support_gui_common.h"
+#include "../../mf_classic_nonce_setting.h"
 
 #define TAG "MfClassicApp"
 
@@ -16,7 +19,30 @@ enum {
     SubmenuIndexCrackNonces,
     SubmenuIndexUpdate,
     SubmenuIndexShowKeys,
+    SubmenuIndexSaveKeys,
 };
+
+// The keys the card gave up are only reachable from this card until they reach the shared user
+// dictionary - the CUID dictionary in particular is per-UID and invisible to everything else.
+static void nfc_scene_menu_add_save_keys_mf_classic(NfcApp* instance, const MfClassicData* data) {
+    if((data->key_a_mask | data->key_b_mask) == 0) return;
+
+    submenu_add_item(
+        instance->submenu,
+        "Save Keys to Dictionary",
+        SubmenuIndexSaveKeys,
+        nfc_protocol_support_common_submenu_callback,
+        instance);
+}
+
+static bool nfc_scene_menu_on_event_save_keys_mf_classic(NfcApp* instance, uint32_t event) {
+    if(event != SubmenuIndexSaveKeys) return false;
+
+    instance->key_dict_type = NfcKeyDictTypeMfClassic;
+    scene_manager_next_scene(instance->scene_manager, NfcSceneKeyDictImport);
+
+    return true;
+}
 
 static void nfc_scene_info_on_enter_mf_classic(NfcApp* instance) {
     const NfcDevice* device = instance->nfc_device;
@@ -147,6 +173,8 @@ static void nfc_scene_read_menu_on_enter_mf_classic(NfcApp* instance) {
         SubmenuIndexShowKeys,
         nfc_protocol_support_common_submenu_callback,
         instance);
+
+    nfc_scene_menu_add_save_keys_mf_classic(instance, data);
 }
 
 static void nfc_scene_read_success_on_enter_mf_classic(NfcApp* instance) { //-V524
@@ -201,12 +229,107 @@ static void nfc_scene_saved_menu_on_enter_mf_classic(NfcApp* instance) {
         SubmenuIndexShowKeys,
         nfc_protocol_support_common_submenu_callback,
         instance);
+
+    nfc_scene_menu_add_save_keys_mf_classic(instance, data);
+}
+
+static NfcCommand
+    nfc_scene_emulate_listener_callback_mf_classic(NfcGenericEvent event, void* context) {
+    furi_assert(context);
+    furi_assert(event.protocol == NfcProtocolMfClassic);
+    furi_assert(event.event_data);
+
+    NfcApp* instance = context;
+    const MfClassicListenerEvent* mfc_event = event.event_data;
+
+    // FullCollected follows the card's reply and the failures replace one. PartCollected, which
+    // the reply waits on, is left alone
+    MfClassicAuthContext* auth_context = &mfc_event->data->auth_context;
+    Mfkey32LoggerAuth auth;
+    if(mfc_event->type == MfClassicListenerEventTypeAuthFailed) {
+        mfkey32_logger_add_nonce(instance->mfkey32_logger, auth_context);
+        auth = Mfkey32LoggerAuthFailed;
+    } else if(mfc_event->type == MfClassicListenerEventTypeNestedAuthFailed) {
+        auth = Mfkey32LoggerAuthNestedFailed;
+    } else if(mfc_event->type == MfClassicListenerEventTypeAuthContextFullCollected) {
+        auth = Mfkey32LoggerAuthOk;
+    } else {
+        return NfcCommandContinue;
+    }
+
+    if(mfkey32_logger_note_auth(instance->mfkey32_logger, auth_context, auth)) {
+        view_dispatcher_send_custom_event(instance->view_dispatcher, NfcCustomEventListenerUpdate);
+    }
+
+    return NfcCommandContinue;
 }
 
 static void nfc_scene_emulate_on_enter_mf_classic(NfcApp* instance) {
     const MfClassicData* data = nfc_device_get_data(instance->nfc_device, NfcProtocolMfClassic);
+    // Reader auths are saved when emulation stops
+    instance->mfkey32_logger = mfkey32_logger_alloc(
+        iso14443_3a_get_cuid(data->iso14443_3a_data), instance->rpc_mfc_emulation_live);
     instance->listener = nfc_listener_alloc(instance->nfc, NfcProtocolMfClassic, data);
-    nfc_listener_start(instance->listener, NULL, NULL);
+    const MfClassicListenerNonceMode mode = mf_classic_nonce_setting_apply(instance->listener);
+    nfc_listener_start(
+        instance->listener, nfc_scene_emulate_listener_callback_mf_classic, instance);
+
+    // Shown so a forgotten non-default setting is not mistaken for the card
+    if(mode != MfClassicListenerNonceModeHard) {
+        char label[24];
+        snprintf(label, sizeof(label), "PRNG: %s", mf_classic_nonce_setting_mode_name(mode));
+        const uint32_t scene = scene_manager_get_current_scene(instance->scene_manager);
+        if(scene == NfcSceneEmulate) {
+            widget_add_string_element(
+                instance->widget, 90, 12, AlignCenter, AlignCenter, FontSecondary, label);
+        } else if(scene == NfcSceneRpc) {
+            // In place of the RPC popup's "emulating" line: its send icon already says it
+            nfc_text_store_set(
+                instance, "%s\n%s", label, furi_string_get_cstr(instance->file_name));
+        }
+    }
+}
+
+// Sends the companion app the auths still queued
+static void nfc_scene_emulate_send_live_mf_classic(NfcApp* instance) {
+    const FuriString* lines = mfkey32_logger_take_live(instance->mfkey32_logger);
+    // Session close clears it from the RPC thread
+    RpcAppSystem* rpc_ctx = instance->rpc_ctx;
+    if(lines && rpc_ctx) {
+        rpc_system_app_exchange_data(
+            rpc_ctx, (const uint8_t*)furi_string_get_cstr(lines), furi_string_size(lines));
+    }
+}
+
+// Only the RPC scene calls this
+static bool nfc_scene_emulate_on_event_mf_classic(NfcApp* instance, SceneManagerEvent event) {
+    if(event.type != SceneManagerEventTypeCustom || event.event != NfcCustomEventListenerUpdate) {
+        return false;
+    }
+
+    nfc_scene_emulate_send_live_mf_classic(instance);
+    return true;
+}
+
+// The listener has stopped, so its callback no longer writes to the logger
+static void nfc_scene_emulate_on_exit_mf_classic(NfcApp* instance) {
+    Mfkey32Logger* logger = instance->mfkey32_logger;
+
+    // The last auths' wake may be behind the exit that stopped the event loop
+    nfc_scene_emulate_send_live_mf_classic(instance);
+
+    // A companion app's rounds would only bloat the MFKey log
+    if(instance->rpc_mfc_emulation_log) {
+        if(!mfkey32_logger_save_emulation(logger, NFC_APP_MFC_EMULATION_LOG_PATH)) {
+            FURI_LOG_E(TAG, "Failed to save %s", NFC_APP_MFC_EMULATION_LOG_PATH);
+        }
+    } else if(
+        mfkey32_logger_get_params_num(logger) > 0 &&
+        !mfkey32_logger_save_params(logger, NFC_APP_MFKEY32_LOGS_FILE_PATH)) {
+        FURI_LOG_E(TAG, "Failed to save %s", NFC_APP_MFKEY32_LOGS_FILE_PATH);
+    }
+    mfkey32_logger_free(logger);
+    instance->mfkey32_logger = NULL;
 }
 
 static bool nfc_scene_read_menu_on_event_mf_classic(NfcApp* instance, SceneManagerEvent event) {
@@ -236,6 +359,8 @@ static bool nfc_scene_read_menu_on_event_mf_classic(NfcApp* instance, SceneManag
         } else if(event.event == SubmenuIndexShowKeys) {
             scene_manager_next_scene(instance->scene_manager, NfcSceneMfClassicShowKeys);
             consumed = true;
+        } else {
+            consumed = nfc_scene_menu_on_event_save_keys_mf_classic(instance, event.event);
         }
     }
 
@@ -261,6 +386,8 @@ static bool nfc_scene_saved_menu_on_event_mf_classic(NfcApp* instance, SceneMana
         } else if(event.event == SubmenuIndexShowKeys) {
             scene_manager_next_scene(instance->scene_manager, NfcSceneMfClassicShowKeys);
             consumed = true;
+        } else {
+            consumed = nfc_scene_menu_on_event_save_keys_mf_classic(instance, event.event);
         }
     }
 
@@ -384,13 +511,17 @@ const NfcProtocolSupportBase nfc_protocol_support_mf_classic = {
     .scene_emulate =
         {
             .on_enter = nfc_scene_emulate_on_enter_mf_classic,
-            .on_event = nfc_protocol_support_common_on_event_empty,
+            .on_event = nfc_scene_emulate_on_event_mf_classic,
+            .on_exit = nfc_scene_emulate_on_exit_mf_classic,
         },
     .scene_write =
         {
             .on_enter = nfc_scene_write_on_enter_mf_classic,
             .on_event = nfc_protocol_support_common_on_event_empty,
         },
+
+    .extra_scenes = mf_classic_extra_scenes,
+    .extra_scenes_count = MfClassicExtraSceneNum,
 };
 
 NFC_PROTOCOL_SUPPORT_PLUGIN(mf_classic, NfcProtocolMfClassic);

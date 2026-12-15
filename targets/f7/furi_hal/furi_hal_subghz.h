@@ -247,7 +247,16 @@ bool furi_hal_subghz_is_async_tx_complete(void);
  */
 void furi_hal_subghz_stop_async_tx(void);
 
-// External CC1101 Ebytes power amplifier control is now enabled by default
+/** Let the external CC1101 driver switch the module's amplifier and LEDs with RX/TX.
+ * On by default; turned off in Sub-GHz radio settings (debug mode) for modules that use
+ * those pins for something else.
+ *
+ * @param      enabled  true to drive them
+ */
+void furi_hal_subghz_set_ext_leds_and_amp(bool enabled);
+
+/** @return    whether the external CC1101 driver switches the amplifier and LEDs */
+bool furi_hal_subghz_get_ext_leds_and_amp(void);
 
 #ifdef __cplusplus
 }

@@ -21,6 +21,10 @@
 
 #include <furi.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define SK6805_LED_COUNT 3 //Количество светодиодов на плате подсветки
 
 /**
@@ -49,5 +53,9 @@ void SK6805_set_led_color(uint8_t led_index, uint8_t r, uint8_t g, uint8_t b);
  * @brief Обновление состояния подсветки дисплея
  */
 void SK6805_update(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SK6805_H_ */

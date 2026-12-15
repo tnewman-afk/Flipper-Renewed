@@ -25,6 +25,15 @@
 #define SUBGHZ_LAST_SETTING_FIELD_AUTOSAVE          "Autosave"
 #define SUBGHZ_LAST_SETTING_FIELD_HOPPING_THRESHOLD "HoppingThreshold"
 #define SUBGHZ_LAST_SETTING_FIELD_TX_POWER          "TXPower"
+// Same key as Unleashed, so the setting survives a switch between the two
+#define SUBGHZ_LAST_SETTING_FIELD_LED_AND_POWER_AMP "LedAndPowerAmp"
+
+// Filters the receiver config can ignore; extend when adding a new "Ignore ..." option
+#define SUBGHZ_LAST_SETTING_IGNORE_FILTER_MASK                         \
+    (SubGhzProtocolFilter_ReversRB2 | SubGhzProtocolFilter_Alarms |    \
+     SubGhzProtocolFilter_Sensors | SubGhzProtocolFilter_Princeton |   \
+     SubGhzProtocolFilter_NiceFlorS | SubGhzProtocolFilter_Weather |   \
+     SubGhzProtocolFilter_TPMS)
 
 SubGhzLastSettings* subghz_last_settings_alloc(void) {
     SubGhzLastSettings* instance = malloc(sizeof(SubGhzLastSettings));
@@ -49,6 +58,7 @@ void subghz_last_settings_load(SubGhzLastSettings* instance, size_t preset_count
     instance->filter = SubGhzProtocolFlag_Decodable;
     instance->rssi = SUBGHZ_RAW_THRESHOLD_MIN;
     instance->hopping_threshold = -90.0f;
+    instance->leds_and_amp = true;
 
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* fff_data_file = flipper_format_file_alloc(storage);
@@ -108,6 +118,9 @@ void subghz_last_settings_load(SubGhzLastSettings* instance, size_t preset_count
                    1)) {
                 flipper_format_rewind(fff_data_file);
             }
+            // A file from another firmware may use these bits differently; stray ones
+            // (e.g. Decodable, 315, 433) would hide whole groups of protocols in Read
+            instance->ignore_filter &= SUBGHZ_LAST_SETTING_IGNORE_FILTER_MASK;
             if(!flipper_format_read_uint32(
                    fff_data_file, SUBGHZ_LAST_SETTING_FIELD_FILTER, &instance->filter, 1)) {
                 flipper_format_rewind(fff_data_file);
@@ -169,6 +182,13 @@ void subghz_last_settings_load(SubGhzLastSettings* instance, size_t preset_count
                 flipper_format_rewind(fff_data_file);
             }
             instance->tx_power = (uint8_t)(tx_power & 0xFF);
+            if(!flipper_format_read_bool(
+                   fff_data_file,
+                   SUBGHZ_LAST_SETTING_FIELD_LED_AND_POWER_AMP,
+                   &instance->leds_and_amp,
+                   1)) {
+                flipper_format_rewind(fff_data_file);
+            }
         } while(0);
     } else {
         FURI_LOG_E(TAG, "Error open file %s", SUBGHZ_LAST_SETTINGS_PATH);
@@ -290,6 +310,10 @@ bool subghz_last_settings_save(SubGhzLastSettings* instance) {
         }
         uint32_t tx_power = instance->tx_power;
         if(!flipper_format_write_uint32(file, SUBGHZ_LAST_SETTING_FIELD_TX_POWER, &tx_power, 1)) {
+            break;
+        }
+        if(!flipper_format_write_bool(
+               file, SUBGHZ_LAST_SETTING_FIELD_LED_AND_POWER_AMP, &instance->leds_and_amp, 1)) {
             break;
         }
         saved = true;

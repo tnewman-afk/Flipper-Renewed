@@ -7,13 +7,15 @@
 static void subghz_scene_receiver_update_statusbar(void* context) {
     SubGhz* subghz = context;
     FuriString* history_stat_str = furi_string_alloc();
-    bool show_sats = subghz->gps && furi_hal_rtc_get_timestamp() % 2;
-    if(!subghz_history_get_text_space_left(
-           subghz->history,
-           history_stat_str,
-           subghz->last_settings->delete_old_signals,
-           show_sats,
-           show_sats ? subghz->gps->satellites : 0)) {
+    const bool show_sats = subghz->gps && (furi_hal_rtc_get_timestamp() % 2);
+    subghz->history_full = subghz_history_get_text_space_left(
+        subghz->history,
+        history_stat_str,
+        SubGhzProtocolTypeStatic,
+        subghz->last_settings->delete_old_signals,
+        show_sats,
+        show_sats ? subghz->gps->satellites : 0);
+    if(!subghz->history_full) {
         FuriString* frequency_str = furi_string_alloc();
         FuriString* modulation_str = furi_string_alloc();
 
@@ -27,6 +29,7 @@ static void subghz_scene_receiver_update_statusbar(void* context) {
             furi_string_get_cstr(history_stat_str),
             subghz_txrx_hopper_get_state(subghz->txrx) != SubGhzHopperStateOFF,
             READ_BIT(subghz->filter, SubGhzProtocolFlag_BinRAW) > 0,
+            subghz->last_settings->delete_old_signals,
             show_sats,
             subghz->repeater);
 
@@ -40,10 +43,38 @@ static void subghz_scene_receiver_update_statusbar(void* context) {
             "",
             subghz_txrx_hopper_get_state(subghz->txrx) != SubGhzHopperStateOFF,
             READ_BIT(subghz->filter, SubGhzProtocolFlag_BinRAW) > 0,
+            subghz->last_settings->delete_old_signals,
             show_sats,
             subghz->repeater);
     }
     furi_string_free(history_stat_str);
+}
+
+// Read's "delete old signals", for a recording that holds more than the heap does. Stops
+// once dropping more would not open a block wide enough, see the receiver scene
+static uint16_t subghz_scene_decode_raw_delete_old_signals(SubGhz* subghz, uint8_t type) {
+    uint16_t deleted = 0;
+    size_t widest = 0;
+    while((subghz_history_get_last_index(subghz->history) > 0) &&
+          subghz_history_is_full(subghz->history, type)) {
+        const size_t free_block = memmgr_heap_get_max_free_block();
+        if((deleted != 0) && (free_block <= widest) &&
+           !subghz_history_needs_heap(subghz->history, type)) {
+            break;
+        }
+        widest = free_block;
+        if(deleted == 0) {
+            subghz_view_receiver_disable_draw_callback(subghz->subghz_receiver);
+        }
+        subghz_history_delete_item(subghz->history, 0);
+        subghz_view_receiver_delete_item(subghz->subghz_receiver, 0);
+        deleted++;
+    }
+    if(deleted != 0) {
+        subghz_view_receiver_enable_draw_callback(subghz->subghz_receiver);
+        subghz->idx_menu_chosen = subghz_view_receiver_get_idx_menu(subghz->subghz_receiver);
+    }
+    return deleted;
 }
 
 void subghz_scene_decode_raw_callback(SubGhzCustomEvent event, void* context) {
@@ -62,52 +93,46 @@ static void subghz_scene_add_to_history_callback(
     FuriString* item_time = furi_string_alloc();
     uint16_t idx = subghz_history_get_item(subghz->history);
     SubGhzRadioPreset preset = subghz_txrx_get_preset(subghz->txrx);
-    if(subghz->gps) {
+    // Where the recording was made, when its file says. Otherwise where we are now, which for
+    // a capture decoded straight after recording is the same place
+    if((isnan(preset.latitude) || isnan(preset.longitude)) && subghz->gps) {
         preset.latitude = subghz->gps->latitude;
         preset.longitude = subghz->gps->longitude;
-    } else {
-        preset.latitude = 0;
-        preset.longitude = 0;
     }
 
-    if(subghz->last_settings->delete_old_signals && subghz_history_full(subghz->history)) {
-        subghz_view_receiver_disable_draw_callback(subghz->subghz_receiver);
-
-        while(idx > 0 && subghz_history_full(subghz->history)) {
-            subghz_history_delete_item(subghz->history, 0);
-            subghz_view_receiver_delete_item(subghz->subghz_receiver, 0);
-            idx--;
-        }
-
-        subghz_view_receiver_enable_draw_callback(subghz->subghz_receiver);
-        subghz_scene_receiver_update_statusbar(subghz);
-        subghz->idx_menu_chosen = subghz_view_receiver_get_idx_menu(subghz->subghz_receiver);
+    if(subghz->last_settings->delete_old_signals) {
+        idx -= subghz_scene_decode_raw_delete_old_signals(subghz, decoder_base->protocol->type);
     }
 
-    if(subghz_history_add_to_history(subghz->history, decoder_base, &preset)) {
+    if(subghz_history_add_to_history(
+           subghz->history, decoder_base, &preset, subghz_txrx_get_air_time_ms(subghz->txrx))) {
         furi_string_reset(item_name);
         furi_string_reset(item_time);
 
         subghz->state_notifications = SubGhzNotificationStateRxDone;
 
         if(subghz->remove_duplicates) {
-            // Look in history for signal hash
-            uint32_t hash_data = subghz_protocol_decoder_base_get_hash_data_long(decoder_base);
-            subghz_view_receiver_disable_draw_callback(subghz->subghz_receiver);
-            for(uint16_t i = idx; i > 0; i--) {
-                i--; // Iterating in reverse with off by one
+            // Keep only the newest copy of this signal
+            const uint32_t hash_data = subghz_history_get_hash_data(subghz->history, idx);
+            const SubGhzProtocol* protocol = subghz_history_get_protocol(subghz->history, idx);
+            bool deleted = false;
+            for(uint16_t i = idx; i-- > 0;) {
                 if(subghz_history_get_hash_data(subghz->history, i) == hash_data &&
-                   subghz_history_get_protocol(subghz->history, i) == decoder_base->protocol) {
-                    // Remove previous instance and update menu index
+                   subghz_history_get_protocol(subghz->history, i) == protocol) {
+                    if(!deleted) {
+                        subghz_view_receiver_disable_draw_callback(subghz->subghz_receiver);
+                        deleted = true;
+                    }
                     subghz_history_delete_item(subghz->history, i);
                     subghz_view_receiver_delete_item(subghz->subghz_receiver, i);
                     idx--;
                 }
-                i++;
             }
-            // Restore ui state
-            subghz->idx_menu_chosen = subghz_view_receiver_get_idx_menu(subghz->subghz_receiver);
-            subghz_view_receiver_enable_draw_callback(subghz->subghz_receiver);
+            if(deleted) {
+                subghz->idx_menu_chosen =
+                    subghz_view_receiver_get_idx_menu(subghz->subghz_receiver);
+                subghz_view_receiver_enable_draw_callback(subghz->subghz_receiver);
+            }
         }
 
         subghz_history_get_text_item_menu(subghz->history, item_name, idx);
@@ -148,10 +173,9 @@ bool subghz_scene_decode_raw_start(SubGhz* subghz) {
         //FURI_LOG_I(TAG, "Listening at \033[0;33m%s\033[0m.", furi_string_get_cstr(file_name));
 
         subghz->decode_raw_file_worker_encoder = subghz_file_encoder_worker_alloc();
+        //no radio device: the samples are fed to the decoders, not transmitted
         if(subghz_file_encoder_worker_start(
-               subghz->decode_raw_file_worker_encoder,
-               furi_string_get_cstr(file_name),
-               subghz_txrx_radio_device_get_name(subghz->txrx))) {
+               subghz->decode_raw_file_worker_encoder, furi_string_get_cstr(file_name), NULL)) {
             //the worker needs a file in order to open and read part of the file
             furi_delay_ms(100);
         } else {
@@ -160,6 +184,7 @@ bool subghz_scene_decode_raw_start(SubGhz* subghz) {
 
         if(!success) {
             subghz_file_encoder_worker_free(subghz->decode_raw_file_worker_encoder);
+            subghz->decode_raw_file_worker_encoder = NULL;
         }
     }
 
@@ -169,7 +194,6 @@ bool subghz_scene_decode_raw_start(SubGhz* subghz) {
 
 bool subghz_scene_decode_raw_next(SubGhz* subghz) {
     LevelDuration level_duration;
-    SubGhzReceiver* receiver = subghz_txrx_get_receiver(subghz->txrx);
     for(uint32_t read = SAMPLES_TO_READ_PER_TICK; read > 0; --read) {
         level_duration =
             subghz_file_encoder_worker_get_level_duration(subghz->decode_raw_file_worker_encoder);
@@ -184,7 +208,7 @@ bool subghz_scene_decode_raw_next(SubGhz* subghz) {
                 FURI_LOG_E(TAG, "LD came with overflow: %ld", duration);
                 return true;
             }
-            subghz_receiver_decode(receiver, level, duration);
+            subghz_txrx_decode(subghz->txrx, level, duration);
         } else {
             scene_manager_set_scene_state(
                 subghz->scene_manager, SubGhzSceneDecodeRAW, SubGhzDecodeRawStateLoaded);
@@ -226,6 +250,9 @@ void subghz_scene_decode_raw_on_enter(void* context) {
        SubGhzDecodeRawStateStart) {
         //Decode RAW to history
         subghz_history_reset(subghz->history);
+        //the decoders keep their parser state between runs, a half decoded frame left
+        //over from the previous run eats the beginning of this one
+        subghz_receiver_reset(subghz_txrx_get_receiver(subghz->txrx));
         if(subghz_scene_decode_raw_start(subghz)) {
             scene_manager_set_scene_state(
                 subghz->scene_manager, SubGhzSceneDecodeRAW, SubGhzDecodeRawStateLoading);
@@ -268,11 +295,10 @@ bool subghz_scene_decode_raw_on_event(void* context, SceneManagerEvent event) {
             subghz->idx_menu_chosen = 0;
 
             subghz_txrx_set_rx_callback(subghz->txrx, NULL, subghz);
+            //do not leave a half decoded frame behind for the next run or for Read
+            subghz_receiver_reset(subghz_txrx_get_receiver(subghz->txrx));
 
-            if(subghz_file_encoder_worker_is_running(subghz->decode_raw_file_worker_encoder)) {
-                subghz_file_encoder_worker_stop(subghz->decode_raw_file_worker_encoder);
-            }
-            subghz_file_encoder_worker_free(subghz->decode_raw_file_worker_encoder);
+            subghz_decode_raw_worker_free(subghz);
 
             subghz->state_notifications = SubGhzNotificationStateIDLE;
             scene_manager_set_scene_state(

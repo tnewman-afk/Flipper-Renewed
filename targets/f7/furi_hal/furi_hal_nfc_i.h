@@ -59,6 +59,7 @@ typedef struct {
     FuriMutex* mutex; /**< Pointer to the mutex serving as global NFC HAL lock. */
     FuriHalNfcMode mode; /**< Currently selected operating mode. */
     FuriHalNfcTech tech; /**< Currently selected NFC technology. */
+    bool supply_3v; /**< Chip supply below 3.6 V at boot, kept for furi_hal_nfc_chip_setup(). */
 } FuriHalNfc;
 
 /**
@@ -79,6 +80,16 @@ void furi_hal_nfc_event_init(void);
 void furi_hal_nfc_event_set(FuriHalNfcEventInternalType event);
 
 /**
+ * @brief Write the chip setup that furi_hal_nfc_init() applies at boot.
+ *
+ * SET_DEFAULT wipes it, so a mode that sends SET_DEFAULT calls this from its deinit. Needs the
+ * oscillator on (regulator calibration) and reuses the supply measured at boot.
+ *
+ * @param[in] handle pointer to the SPI handle associated with the NFC chip.
+ */
+void furi_hal_nfc_chip_setup(const FuriHalSpiBusHandle* handle);
+
+/**
  * @brief Initialise GPIO to generate an interrupt from the NFC hardware.
  */
 void furi_hal_nfc_init_gpio_isr(void);
@@ -87,6 +98,24 @@ void furi_hal_nfc_init_gpio_isr(void);
  * @brief Disable interrupts from the NFC hardware.
  */
 void furi_hal_nfc_deinit_gpio_isr(void);
+
+/**
+ * @brief Hand the receive line and the modulator over to GPIO.
+ *
+ * Transparent mode repurposes MOSI as the modulator input and the IRQ line as the digitized
+ * receive output, so the SPI bus has to be released and the chip interrupt unhooked for as long
+ * as it lasts - nothing can be asked of the chip in the meantime.
+ *
+ * @param[in,out] handle pointer to the SPI handle associated with the NFC chip.
+ */
+void furi_hal_nfc_transparent_mode_enter(const FuriHalSpiBusHandle* handle);
+
+/**
+ * @brief Take the receive line and the modulator back from GPIO.
+ *
+ * @param[in,out] handle pointer to the SPI handle associated with the NFC chip.
+ */
+void furi_hal_nfc_transparent_mode_exit(const FuriHalSpiBusHandle* handle);
 
 /**
  * @brief Initialise all NFC timers.
@@ -128,6 +157,13 @@ bool furi_hal_nfc_event_wait_for_specific_irq(
  * @returns bitmask of zero or more occurred events.
  */
 FuriHalNfcEvent furi_hal_nfc_wait_event_common(uint32_t timeout_ms);
+
+/**
+ * @brief Check whether the ISO14443-3A listener currently reports unanswered frames.
+ *
+ * @returns true if the end of every frame outside ACTIVE raises an IRQ.
+ */
+bool furi_hal_nfc_iso14443a_listener_is_unanswered_rx(void);
 
 /**
  * @brief Start reception in listener mode.

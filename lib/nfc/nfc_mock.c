@@ -400,6 +400,18 @@ void nfc_stop(Nfc* instance) {
     }
 }
 
+// The transport has no radio timing to trace
+void nfc_set_trace_callback(
+    Nfc* instance,
+    uint32_t flags,
+    NfcTraceCallback callback,
+    void* context) {
+    furi_check(instance);
+    UNUSED(flags);
+    UNUSED(callback);
+    UNUSED(context);
+}
+
 // Called from worker thread
 
 NfcError nfc_listener_tx(Nfc* instance, const BitBuffer* tx_buffer) {
@@ -526,6 +538,16 @@ void nfc_felica_listener_timer_anticol_start(Nfc* instance, uint8_t target_time_
 
 void nfc_felica_listener_timer_anticol_stop(Nfc* instance) {
     furi_check(instance);
+}
+
+NfcError nfc_texkom_poller_rx(Nfc* instance, BitBuffer* rx_buffer) {
+    furi_check(instance);
+    furi_check(rx_buffer);
+
+    // Capturing an impulse train needs the real receive line, so the mock answers the way an
+    // empty field does: NfcErrorTimeout keeps the poller retrying harmlessly rather than
+    // surfacing a failure a test could not act on.
+    return NfcErrorTimeout;
 }
 
 #endif

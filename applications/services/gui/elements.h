@@ -290,6 +290,29 @@ void elements_scrollable_text_line_centered(
     bool ellipsis,
     bool centered);
 
+/** Draw scrollable text line from a C string, optionally centered
+ *
+ * Unleashed API, kept so apps built for Unleashed load unchanged.
+ *
+ * @param      canvas    The canvas
+ * @param      x         X coordinate (center when centered)
+ * @param      y         Y coordinate
+ * @param      width     The width
+ * @param      string    The string
+ * @param[in]  scroll    The scroll counter
+ * @param[in]  ellipsis  The ellipsis toggle
+ * @param[in]  centered  The centered toggle
+ */
+void elements_scrollable_text_line_str(
+    Canvas* canvas,
+    uint8_t x,
+    uint8_t y,
+    uint8_t width,
+    const char* string,
+    size_t scroll,
+    bool ellipsis,
+    bool centered);
+
 /** Draw text box element
  *
  * @param       canvas          Canvas instance

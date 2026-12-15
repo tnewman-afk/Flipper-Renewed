@@ -3,6 +3,7 @@
 #include <lfrfid/tools/fsk_demod.h>
 #include <lfrfid/tools/fsk_osc.h>
 #include "lfrfid_protocols.h"
+#include "lfrfid_write_fill.h"
 #include <bit_lib/bit_lib.h>
 
 #define JITTER_TIME (20)
@@ -124,10 +125,10 @@ bool protocol_pyramid_decoder_feed(ProtocolPyramid* protocol, bool level, uint32
     return result;
 }
 
-bool protocol_pyramid_get_parity(const uint8_t* bits, uint8_t type, int length) {
+bool protocol_pyramid_get_parity(const uint8_t* bits, size_t position, uint8_t type, int length) {
     int x;
     for(x = 0; length > 0; --length)
-        x += bit_lib_get_bit(bits, length - 1);
+        x += bit_lib_get_bit(bits, position + length - 1);
     x %= 2;
     return x ^ type;
 }
@@ -138,12 +139,12 @@ void protocol_pyramid_add_wiegand_parity(
     uint8_t* source,
     uint8_t length) {
     bit_lib_set_bit(
-        target, target_position, protocol_pyramid_get_parity(source, 0 /* even */, length / 2));
+        target, target_position, protocol_pyramid_get_parity(source, 0, 0 /* even */, length / 2));
     bit_lib_copy_bits(target, target_position + 1, length, source, 0);
     bit_lib_set_bit(
         target,
         target_position + length + 1,
-        protocol_pyramid_get_parity(source + length / 2, 1 /* odd */, length / 2));
+        protocol_pyramid_get_parity(source, length / 2, 1 /* odd */, length / 2));
 }
 
 static void protocol_pyramid_encode(ProtocolPyramid* protocol) {
@@ -228,13 +229,11 @@ bool protocol_pyramid_write_data(ProtocolPyramid* protocol, void* data) {
     protocol_pyramid_encoder_start(protocol);
 
     if(request->write_type == LFRFIDWriteTypeT5577) {
-        request->t5577.block[0] = LFRFID_T5577_MODULATION_FSK2a | LFRFID_T5577_BITRATE_RF_50 |
-                                  (4 << LFRFID_T5577_MAXBLOCK_SHIFT);
-        request->t5577.block[1] = bit_lib_get_bits_32(protocol->encoded_data, 0, 32);
-        request->t5577.block[2] = bit_lib_get_bits_32(protocol->encoded_data, 32, 32);
-        request->t5577.block[3] = bit_lib_get_bits_32(protocol->encoded_data, 64, 32);
-        request->t5577.block[4] = bit_lib_get_bits_32(protocol->encoded_data, 96, 32);
-        request->t5577.blocks_to_write = 5;
+        lfrfid_write_fill_t5577(
+            request,
+            LFRFID_T5577_MODULATION_FSK2a | LFRFID_T5577_BITRATE_RF_50 |
+                (4 << LFRFID_T5577_MAXBLOCK_SHIFT),
+            protocol->encoded_data);
         result = true;
     }
     return result;

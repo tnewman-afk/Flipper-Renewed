@@ -8,7 +8,9 @@
 #include <lib/subghz/protocols/protocol_items.h>
 #include <flipper_format/flipper_format_i.h>
 #include <lib/subghz/devices/devices.h>
+#include <lib/subghz/devices/cc1101_int/cc1101_int_interconnect.h>
 #include <lib/subghz/devices/cc1101_configs.h>
+#include <applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h>
 
 #define TAG "SubGhzTest"
 
@@ -65,10 +67,14 @@ static void subghz_test_deinit(void) {
 
 static bool subghz_decoder_test(const char* path, const char* name_decoder) {
     subghz_test_decoder_count = 0;
+    subghz_receiver_reset(receiver_handler);
     uint32_t test_start = furi_get_tick();
 
     SubGhzProtocolDecoderBase* decoder =
         subghz_receiver_search_decoder_base_by_name(receiver_handler, name_decoder);
+    if(!decoder) {
+        printf("Test decoder %s: not among the receiver's decodable protocols\r\n", name_decoder);
+    }
 
     if(decoder) {
         file_worker_encoder_handler = subghz_file_encoder_worker_alloc();
@@ -76,19 +82,18 @@ static bool subghz_decoder_test(const char* path, const char* name_decoder) {
             // the worker needs a file in order to open and read part of the file
             furi_delay_ms(100);
 
-            LevelDuration level_duration;
             while(furi_get_tick() - test_start < TEST_TIMEOUT) {
-                level_duration =
+                LevelDuration level_duration =
                     subghz_file_encoder_worker_get_level_duration(file_worker_encoder_handler);
-                if(!level_duration_is_reset(level_duration)) {
-                    bool level = level_duration_get_level(level_duration);
-                    uint32_t duration = level_duration_get_duration(level_duration);
-                    // Yield, to load data inside the worker
-                    furi_thread_yield();
-                    decoder->protocol->decoder->feed(decoder, level, duration);
-                } else {
-                    break;
-                }
+                // Let the worker refill: a wait means this loop drained its buffer first, and
+                // leaves the duration field uninitialised. End of file arrives as a reset.
+                furi_thread_yield();
+                if(level_duration_is_wait(level_duration)) continue;
+                if(level_duration_is_reset(level_duration)) break;
+
+                bool level = level_duration_get_level(level_duration);
+                uint32_t duration = level_duration_get_duration(level_duration);
+                decoder->protocol->decoder->feed(decoder, level, duration);
             }
             furi_delay_ms(10);
         }
@@ -101,9 +106,12 @@ static bool subghz_decoder_test(const char* path, const char* name_decoder) {
     if(furi_get_tick() - test_start > TEST_TIMEOUT) {
         printf("Test decoder %s ERROR TimeOut\r\n", name_decoder);
         return false;
-    } else {
-        return subghz_test_decoder_count ? true : false;
     }
+    if(subghz_test_decoder_count == 0) {
+        printf("Test decoder %s decoded nothing\r\n", name_decoder);
+        return false;
+    }
+    return true;
 }
 
 static bool subghz_decode_random_test(const char* path) {
@@ -116,19 +124,18 @@ static bool subghz_decode_random_test(const char* path) {
         // the worker needs a file in order to open and read part of the file
         furi_delay_ms(100);
 
-        LevelDuration level_duration;
         while(furi_get_tick() - test_start < TEST_TIMEOUT * 10) {
-            level_duration =
+            LevelDuration level_duration =
                 subghz_file_encoder_worker_get_level_duration(file_worker_encoder_handler);
-            if(!level_duration_is_reset(level_duration)) {
-                bool level = level_duration_get_level(level_duration);
-                uint32_t duration = level_duration_get_duration(level_duration);
-                // Yield, to load data inside the worker
-                furi_thread_yield();
-                subghz_receiver_decode(receiver_handler, level, duration);
-            } else {
-                break;
-            }
+            // Let the worker refill: a wait leaves its duration field uninitialised, and feeding
+            // that garbage would move this count, which is the whole result of this test
+            furi_thread_yield();
+            if(level_duration_is_wait(level_duration)) continue;
+            if(level_duration_is_reset(level_duration)) break;
+
+            bool level = level_duration_get_level(level_duration);
+            uint32_t duration = level_duration_get_duration(level_duration);
+            subghz_receiver_decode(receiver_handler, level, duration);
         }
         furi_delay_ms(10);
         if(subghz_file_encoder_worker_is_running(file_worker_encoder_handler)) {
@@ -140,15 +147,22 @@ static bool subghz_decode_random_test(const char* path) {
     if(furi_get_tick() - test_start > TEST_TIMEOUT * 10) {
         printf("Random test ERROR TimeOut\r\n");
         return false;
-    } else if(subghz_test_decoder_count == TEST_RANDOM_COUNT_PARSE) {
-        return true;
-    } else {
-        return false;
     }
+    if(subghz_test_decoder_count == TEST_RANDOM_COUNT_PARSE) {
+        return true;
+    }
+    // On stdout like the other failures here: the FURI_LOG_D above is off at the default log
+    // level anyway, and TEST_RANDOM_COUNT_PARSE cannot be retuned without seeing this number
+    printf(
+        "Random test decoded %d signals, expected %d\r\n",
+        subghz_test_decoder_count,
+        TEST_RANDOM_COUNT_PARSE);
+    return false;
 }
 
 static bool subghz_encoder_test(const char* path) {
     subghz_test_decoder_count = 0;
+    subghz_receiver_reset(receiver_handler);
     uint32_t test_start = furi_get_tick();
     FuriString* temp_str;
     temp_str = furi_string_alloc();
@@ -174,28 +188,68 @@ static bool subghz_encoder_test(const char* path) {
         }
         file_load = true;
     } while(false);
+    SubGhzTransmitter* transmitter = NULL;
     if(file_load) {
-        SubGhzTransmitter* transmitter =
+        transmitter =
             subghz_transmitter_alloc_init(environment_handler, furi_string_get_cstr(temp_str));
-        subghz_transmitter_deserialize(transmitter, fff_data_file);
+        if(!transmitter) {
+            // Guarded, not asserted: the deserialize below furi_checks it, which would take the
+            // rest of the suite down with this one test
+            printf(
+                "Test encoder %s: no encoder for this protocol\r\n",
+                furi_string_get_cstr(temp_str));
+        }
+    }
+    if(transmitter) {
+        SubGhzProtocolStatus status = subghz_transmitter_deserialize(transmitter, fff_data_file);
+        if(status != SubGhzProtocolStatusOk) {
+            // Leaves is_running false, so the transmitter yields nothing and the round trip
+            // fails without saying that the fixture, not the encoder, is what broke
+            printf(
+                "Test encoder %s: deserialize failed, status %d\r\n",
+                furi_string_get_cstr(temp_str),
+                status);
+        }
 
         SubGhzProtocolDecoderBase* decoder = subghz_receiver_search_decoder_base_by_name(
             receiver_handler, furi_string_get_cstr(temp_str));
+        if(!decoder) {
+            printf(
+                "Test encoder %s: not among the receiver's decodable protocols\r\n",
+                furi_string_get_cstr(temp_str));
+        }
 
         if(decoder) {
-            LevelDuration level_duration;
+            // Mirror furi_hal_subghz_async_tx_middleware_get_duration(): same-level durations
+            // reach the radio merged. Legrand's sync low runs straight into the leading low of
+            // its first key bit, and dooya and revers_rb2 end a frame on the low that the next
+            // repeat's first low continues - none of the three sync without the merge.
+            // Its dropping of a leading and a trailing low is not mirrored: the carrier is off
+            // either side of a burst anyway, so a receiver sees both.
+            bool pending_level = false;
+            uint32_t pending_duration = 0;
             while(furi_get_tick() - test_start < TEST_TIMEOUT) {
-                level_duration = subghz_transmitter_yield(transmitter);
-                if(!level_duration_is_reset(level_duration)) {
-                    bool level = level_duration_get_level(level_duration);
-                    uint32_t duration = level_duration_get_duration(level_duration);
-                    decoder->protocol->decoder->feed(decoder, level, duration);
-                } else {
+                LevelDuration level_duration = subghz_transmitter_yield(transmitter);
+                if(level_duration_is_reset(level_duration)) {
                     break;
                 }
+
+                bool level = level_duration_get_level(level_duration);
+                if((pending_duration != 0) && (level != pending_level)) {
+                    decoder->protocol->decoder->feed(decoder, pending_level, pending_duration);
+                    pending_duration = 0;
+                }
+                pending_level = level;
+                pending_duration += level_duration_get_duration(level_duration);
+            }
+
+            if(pending_duration != 0) {
+                decoder->protocol->decoder->feed(decoder, pending_level, pending_duration);
             }
             furi_delay_ms(10);
         }
+    }
+    if(transmitter) {
         subghz_transmitter_free(transmitter);
     }
     flipper_format_free(fff_data_file);
@@ -203,6 +257,10 @@ static bool subghz_encoder_test(const char* path) {
     if(furi_get_tick() - test_start > TEST_TIMEOUT) {
         printf("Test encoder %s ERROR TimeOut\r\n", furi_string_get_cstr(temp_str));
         subghz_test_decoder_count = 0;
+    } else if(subghz_test_decoder_count == 0) {
+        printf(
+            "Test encoder %s: its own decoder read nothing back\r\n",
+            furi_string_get_cstr(temp_str));
     }
     furi_string_free(temp_str);
 
@@ -381,6 +439,27 @@ MU_TEST(subghz_decoder_came_test) {
     mu_assert(
         subghz_decoder_test(EXT_PATH("unit_tests/subghz/came_raw.sub"), SUBGHZ_PROTOCOL_CAME_NAME),
         "Test decoder " SUBGHZ_PROTOCOL_CAME_NAME " error\r\n");
+}
+
+MU_TEST(subghz_decoder_proteco_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/proteco_raw.sub"), SUBGHZ_PROTOCOL_PROTECO_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_PROTECO_NAME " error\r\n");
+}
+
+MU_TEST(subghz_decoder_proteco_b_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/proteco_b_raw.sub"), SUBGHZ_PROTOCOL_PROTECO_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_PROTECO_NAME " B error\r\n");
+}
+
+MU_TEST(subghz_decoder_proteco_c_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/proteco_c_raw.sub"), SUBGHZ_PROTOCOL_PROTECO_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_PROTECO_NAME " C error\r\n");
 }
 
 MU_TEST(subghz_decoder_came_twee_test) {
@@ -662,11 +741,40 @@ MU_TEST(subghz_decoder_marantec24_test) {
         "Test decoder " SUBGHZ_PROTOCOL_MARANTEC24_NAME " error\r\n");
 }
 
+MU_TEST(subghz_decoder_freezer_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/freezer_raw.sub"), SUBGHZ_PROTOCOL_FREEZER_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_FREEZER_NAME " error\r\n");
+}
+
 MU_TEST(subghz_decoder_roger_test) {
     mu_assert(
         subghz_decoder_test(
             EXT_PATH("unit_tests/subghz/roger_raw.sub"), SUBGHZ_PROTOCOL_ROGER_NAME),
         "Test decoder " SUBGHZ_PROTOCOL_ROGER_NAME " error\r\n");
+}
+
+/* NOTE: subghz_decoder_test only asserts the decoder fires on the capture
+ * (>=1 frame); it does NOT verify the decoded value. For Telcoma Edge that
+ * means it would not catch a polarity-complemented decode (0x00CF603F instead
+ * of the validated 0xFF309FC0). TODO: strengthen to assert the recovered key
+ * value, and add an encoder round-trip test, once the harness supports it. */
+MU_TEST(subghz_decoder_telcoma_edge_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/telcoma_edge_raw.sub"), SUBGHZ_PROTOCOL_TELCOMA_EDGE_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_TELCOMA_EDGE_NAME " error\r\n");
+}
+
+/* Non-gate channel capture (33-bit on-wire frame, one-hot channel marker) —
+ * exercises the channel-aware decode path that the gate (32-bit) test misses. */
+MU_TEST(subghz_decoder_telcoma_edge_ch_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/telcoma_edge_ch_raw.sub"),
+            SUBGHZ_PROTOCOL_TELCOMA_EDGE_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_TELCOMA_EDGE_NAME " (channel) error\r\n");
 }
 
 MU_TEST(subghz_decoder_feron_test) {
@@ -732,6 +840,13 @@ MU_TEST(subghz_decoder_vauno_en8822c_test) {
         "Test decoder " WS_PROTOCOL_VAUNO_EN8822C_NAME " error\r\n");
 }
 
+MU_TEST(subghz_decoder_elplast_test) {
+    mu_assert(
+        subghz_decoder_test(
+            EXT_PATH("unit_tests/subghz/elplast_raw.sub"), SUBGHZ_PROTOCOL_ELPLAST_NAME),
+        "Test decoder " SUBGHZ_PROTOCOL_ELPLAST_NAME " error\r\n");
+}
+
 //test encoders
 MU_TEST(subghz_encoder_princeton_test) {
     mu_assert(
@@ -743,6 +858,12 @@ MU_TEST(subghz_encoder_came_test) {
     mu_assert(
         subghz_encoder_test(EXT_PATH("unit_tests/subghz/came.sub")),
         "Test encoder " SUBGHZ_PROTOCOL_CAME_NAME " error\r\n");
+}
+
+MU_TEST(subghz_encoder_proteco_test) {
+    mu_assert(
+        subghz_encoder_test(EXT_PATH("unit_tests/subghz/proteco.sub")),
+        "Test encoder " SUBGHZ_PROTOCOL_PROTECO_NAME " error\r\n");
 }
 
 MU_TEST(subghz_encoder_came_twee_test) {
@@ -944,18 +1065,52 @@ MU_TEST(subghz_encoder_marantec24_test) {
         "Test encoder " SUBGHZ_PROTOCOL_MARANTEC24_NAME " error\r\n");
 }
 
+MU_TEST(subghz_encoder_freezer_test) {
+    mu_assert(
+        subghz_encoder_test(EXT_PATH("unit_tests/subghz/freezer.sub")),
+        "Test encoder " SUBGHZ_PROTOCOL_FREEZER_NAME " error\r\n");
+}
+
+MU_TEST(subghz_encoder_elplast_test) {
+    mu_assert(
+        subghz_encoder_test(EXT_PATH("unit_tests/subghz/elplast.sub")),
+        "Test encoder " SUBGHZ_PROTOCOL_ELPLAST_NAME " error\r\n");
+}
+
 MU_TEST(subghz_random_test) {
     mu_assert(subghz_decode_random_test(TEST_RANDOM_DIR_NAME), "Random test error\r\n");
 }
 
+MU_TEST(subghz_device_registry_test) {
+    // subghz_test_init() ran the registry scan, which picks drivers out of a shared folder by
+    // file name - a driver that stops matching disappears with no other symptom.
+    mu_assert(
+        subghz_devices_get_by_name(SUBGHZ_DEVICE_CC1101_EXT_NAME) != NULL,
+        "No " SUBGHZ_DEVICE_CC1101_EXT_NAME " device: is radio_device_cc1101_ext.fal on the "
+        "card, in apps_data/subghz/plugins?\r\n");
+}
+
+MU_TEST(subghz_device_begin_internal_test) {
+    // The internal radio has no begin() of its own. Starting it must still succeed, or the
+    // CLI `subghz rx`, `tx` and `tx_from_file` stop at "Device 0 failed to start"
+    const SubGhzDevice* device = subghz_devices_get_by_name(SUBGHZ_DEVICE_CC1101_INT_NAME);
+    mu_assert(device, "Internal radio device is not registered");
+    mu_assert(subghz_devices_begin(device), "Internal radio begin() failed");
+}
+
 MU_TEST_SUITE(subghz) {
     subghz_test_init();
+    MU_RUN_TEST(subghz_device_registry_test);
+    MU_RUN_TEST(subghz_device_begin_internal_test);
     MU_RUN_TEST(subghz_keystore_test);
 
     MU_RUN_TEST(subghz_hal_async_tx_test);
 
     MU_RUN_TEST(subghz_decoder_came_atomo_test);
     MU_RUN_TEST(subghz_decoder_came_test);
+    MU_RUN_TEST(subghz_decoder_proteco_test);
+    MU_RUN_TEST(subghz_decoder_proteco_b_test);
+    MU_RUN_TEST(subghz_decoder_proteco_c_test);
     MU_RUN_TEST(subghz_decoder_came_twee_test);
     MU_RUN_TEST(subghz_decoder_faac_slh_test);
     MU_RUN_TEST(subghz_decoder_gate_tx_test);
@@ -994,6 +1149,8 @@ MU_TEST_SUITE(subghz) {
     MU_RUN_TEST(subghz_decoder_mastercode_test);
     MU_RUN_TEST(subghz_decoder_dickert_test);
     MU_RUN_TEST(subghz_decoder_roger_test);
+    MU_RUN_TEST(subghz_decoder_telcoma_edge_test);
+    MU_RUN_TEST(subghz_decoder_telcoma_edge_ch_test);
     MU_RUN_TEST(subghz_decoder_hollarm_test);
     MU_RUN_TEST(subghz_decoder_reversrb2_test);
     MU_RUN_TEST(subghz_decoder_gangqi_test);
@@ -1005,9 +1162,12 @@ MU_TEST_SUITE(subghz) {
     // MU_RUN_TEST(subghz_decoder_bresser_3ch_v1_test);
     // MU_RUN_TEST(subghz_decoder_bresser_3ch_v0_test);
     // MU_RUN_TEST(subghz_decoder_vauno_en8822c_test);
+    MU_RUN_TEST(subghz_decoder_freezer_test);
+    MU_RUN_TEST(subghz_decoder_elplast_test);
 
     MU_RUN_TEST(subghz_encoder_princeton_test);
     MU_RUN_TEST(subghz_encoder_came_test);
+    MU_RUN_TEST(subghz_encoder_proteco_test);
     MU_RUN_TEST(subghz_encoder_came_twee_test);
     MU_RUN_TEST(subghz_encoder_gate_tx_test);
     MU_RUN_TEST(subghz_encoder_nice_flo_test);
@@ -1038,9 +1198,11 @@ MU_TEST_SUITE(subghz) {
     MU_RUN_TEST(subghz_encoder_roger_test);
     MU_RUN_TEST(subghz_encoder_gangqi_test);
     MU_RUN_TEST(subghz_encoder_marantec24_test);
+    MU_RUN_TEST(subghz_encoder_freezer_test);
     MU_RUN_TEST(subghz_encoder_hollarm_test);
     MU_RUN_TEST(subghz_encoder_reversrb2_test);
     MU_RUN_TEST(subghz_encoder_legrand_test);
+    MU_RUN_TEST(subghz_encoder_elplast_test);
 
     MU_RUN_TEST(subghz_random_test);
     subghz_test_deinit();

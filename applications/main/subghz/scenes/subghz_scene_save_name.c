@@ -25,20 +25,40 @@ void subghz_scene_save_name_on_enter(void* context) {
     char file_name_buf[SUBGHZ_MAX_LEN_NAME] = {0};
     DateTime* datetime = subghz->save_datetime_set ? &subghz->save_datetime : NULL;
     subghz->save_datetime_set = false;
-#ifdef SUBGHZ_ADD_MANUALLY
-    name_generator_make_auto_datetime(
-        file_name_buf, SUBGHZ_MAX_LEN_NAME, SUBGHZ_APP_FILENAME_PREFIX, datetime);
-    furi_string_set(file_name, file_name_buf);
-    furi_string_set(subghz->file_path, SUBGHZ_APP_FOLDER);
-    dev_name_empty = true;
-#else
     if(!subghz_path_is_file(subghz->file_path)) {
-        SubGhzProtocolDecoderBase* decoder_result = subghz_txrx_get_decoder(subghz->txrx);
-        if(subghz->last_settings->protocol_file_names && decoder_result != NULL &&
-           strlen(decoder_result->protocol->name) != 0) {
-            name_generator_make_auto_datetime(
-                file_name_buf, SUBGHZ_MAX_LEN_NAME, decoder_result->protocol->name, datetime);
-        } else {
+        const bool from_add_manually =
+            scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneSaveName) !=
+            SubGhzCustomEventManagerNoSet;
+        bool named_with_protocol = false;
+
+        if(subghz->last_settings->protocol_file_names) {
+            if(from_add_manually) {
+                FlipperFormat* fff_data = subghz_txrx_get_fff_data(subghz->txrx);
+                FuriString* proto_name = furi_string_alloc();
+                if(flipper_format_rewind(fff_data) &&
+                   flipper_format_read_string(fff_data, "Protocol", proto_name) &&
+                   !furi_string_empty(proto_name)) {
+                    name_generator_make_auto_datetime(
+                        file_name_buf,
+                        SUBGHZ_MAX_LEN_NAME,
+                        furi_string_get_cstr(proto_name),
+                        datetime);
+                    named_with_protocol = true;
+                }
+                furi_string_free(proto_name);
+            } else {
+                SubGhzProtocolDecoderBase* decoder_result = subghz_txrx_get_decoder(subghz->txrx);
+                if(decoder_result && (strlen(decoder_result->protocol->name) != 0)) {
+                    name_generator_make_auto_datetime(
+                        file_name_buf,
+                        SUBGHZ_MAX_LEN_NAME,
+                        decoder_result->protocol->name,
+                        datetime);
+                    named_with_protocol = true;
+                }
+            }
+        }
+        if(!named_with_protocol) {
             name_generator_make_auto_datetime(
                 file_name_buf, SUBGHZ_MAX_LEN_NAME, SUBGHZ_APP_FILENAME_PREFIX, datetime);
         }
@@ -56,20 +76,20 @@ void subghz_scene_save_name_on_enter(void* context) {
             if(scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneReadRAW) ==
                SubGhzCustomEventManagerSetRAW) {
                 dev_name_empty = true;
-                if(subghz->last_settings->protocol_file_names) {
-                    name_generator_make_auto_datetime(
-                        file_name_buf, SUBGHZ_MAX_LEN_NAME, "RAW", datetime);
-                } else {
-                    name_generator_make_auto_datetime(
-                        file_name_buf, SUBGHZ_MAX_LEN_NAME, SUBGHZ_APP_FILENAME_PREFIX, datetime);
-                }
+                name_generator_make_auto_datetime(
+                    file_name_buf,
+                    SUBGHZ_MAX_LEN_NAME,
+                    subghz->last_settings->protocol_file_names ? "RAW" :
+                                                                 SUBGHZ_APP_FILENAME_PREFIX,
+                    datetime);
                 furi_string_set(file_name, file_name_buf);
             }
         }
         furi_string_set(subghz->file_path, dir_name);
     }
-#endif
 
+    // strlcpy, not strncpy: a file name of SUBGHZ_MAX_LEN_NAME characters or more would be
+    // left without a terminator, and the text input runs strlen() over this buffer
     strlcpy(subghz->file_name_tmp, furi_string_get_cstr(file_name), SUBGHZ_MAX_LEN_NAME);
     text_input_set_header_text(text_input, "Name signal");
     text_input_set_result_callback(
@@ -96,7 +116,6 @@ bool subghz_scene_save_name_on_event(void* context, SceneManagerEvent event) {
         // Set file path to default
         furi_string_set(subghz->file_path, SUBGHZ_APP_FOLDER);
         //
-#ifndef SUBGHZ_ADD_MANUALLY
         if(!(strcmp(subghz->file_name_tmp, "") == 0) ||
            scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneReadRAW) !=
                SubGhzCustomEventManagerNoSet) {
@@ -104,7 +123,6 @@ bool subghz_scene_save_name_on_event(void* context, SceneManagerEvent event) {
                 furi_string_set(subghz->file_path, subghz->file_path_tmp);
             }
         }
-#endif
 
         scene_manager_previous_scene(subghz->scene_manager);
 
@@ -122,26 +140,31 @@ bool subghz_scene_save_name_on_event(void* context, SceneManagerEvent event) {
                         return false;
                     }
                 } else {
-#ifdef SUBGHZ_ADD_MANUALLY
-                    if(!subghz_save_protocol_to_file(
-                           subghz,
-                           subghz_txrx_get_fff_data(subghz->txrx),
-                           furi_string_get_cstr(subghz->file_path))) {
-                        return true;
+                    if(scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneSaveName) !=
+                       SubGhzCustomEventManagerNoSet) {
+                        // Add Manually generated this one, so the signal is in txrx, not history.
+                        // Add Manually sets the flag here and not in SubGhzSceneSetType's state,
+                        // which is the submenu's remembered position; nor can the scene stack
+                        // answer it, since saving leaves through the file browser and a RAW file
+                        // opened from there can reach this scene again with SetType still below.
+                        // A failed write stays on this screen rather than claim success
+                        if(!subghz_save_protocol_to_file(
+                               subghz,
+                               subghz_txrx_get_fff_data(subghz->txrx),
+                               furi_string_get_cstr(subghz->file_path))) {
+                            return true;
+                        }
+                    } else {
+                        if(!subghz_save_protocol_to_file(
+                               subghz,
+                               subghz_history_get_raw_data(
+                                   subghz->history, subghz->idx_menu_chosen),
+                               furi_string_get_cstr(subghz->file_path))) {
+                            return true;
+                        }
                     }
-#else
-                    if(!subghz_save_protocol_to_file(
-                           subghz,
-                           subghz_history_get_raw_data(subghz->history, subghz->idx_menu_chosen),
-                           furi_string_get_cstr(subghz->file_path))) {
-                        return true;
-                    }
-#endif
                 }
 
-#ifdef SUBGHZ_ADD_MANUALLY
-                subghz_file_name_clear(subghz);
-#else
                 if(scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneReadRAW) !=
                    SubGhzCustomEventManagerNoSet) {
                     subghz_protocol_raw_gen_fff_data(
@@ -153,21 +176,19 @@ bool subghz_scene_save_name_on_event(void* context, SceneManagerEvent event) {
                 } else {
                     subghz_file_name_clear(subghz);
                 }
-#endif
 
                 scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSaveSuccess);
-#ifdef SUBGHZ_ADD_MANUALLY
-                dolphin_deed(DolphinDeedSubGhzAddManually);
-#else
                 if(scene_manager_has_previous_scene(subghz->scene_manager, SubGhzSceneSavedMenu)) {
                     // Nothing, do not count editing as saving
                 } else if(scene_manager_has_previous_scene(
                               subghz->scene_manager, SubGhzSceneMoreRAW)) {
                     // Ditto, for RAW signals
+                } else if(scene_manager_has_previous_scene(
+                              subghz->scene_manager, SubGhzSceneSetType)) {
+                    dolphin_deed(DolphinDeedSubGhzAddManually);
                 } else {
                     dolphin_deed(DolphinDeedSubGhzSave);
                 }
-#endif
                 return true;
             } else {
                 furi_string_set(subghz->error_str, "No name file");
@@ -181,6 +202,12 @@ bool subghz_scene_save_name_on_event(void* context, SceneManagerEvent event) {
 
 void subghz_scene_save_name_on_exit(void* context) {
     SubGhz* subghz = context;
+
+    // Whoever generated a signal into txrx raised this before pushing the scene; every way out of
+    // here abandons or consumes that signal, and the empty-name popup unwinds to the start scene
+    // rather than coming back, so the flag cannot be left for the next save to pick up.
+    scene_manager_set_scene_state(
+        subghz->scene_manager, SubGhzSceneSaveName, SubGhzCustomEventManagerNoSet);
 
     // Clear validator
     void* validator_context = text_input_get_validator_callback_context(subghz->text_input);

@@ -5,6 +5,7 @@
 
 #include <lib/subghz/blocks/custom_btn.h>
 
+#include <lib/subghz/devices/devices.h>
 #include "applications/main/subghz/helpers/subghz_txrx_i.h"
 #include "lib/subghz/blocks/generic.h"
 
@@ -96,9 +97,10 @@ bool subghz_scene_transmitter_on_event(void* context, SceneManagerEvent event) {
             subghz_block_generic_global.endless_tx = true;
             if(subghz_tx_start(subghz, subghz_txrx_get_fff_data(subghz->txrx))) {
                 subghz->state_notifications = SubGhzNotificationStateTx;
-                subghz_scene_transmitter_update_data_show(subghz);
                 dolphin_deed(DolphinDeedSubGhzSend);
             }
+            //redraw either way - TX start is also where a lost module is noticed
+            subghz_scene_transmitter_update_data_show(subghz);
             return true;
         } else if(event.event == SubGhzCustomEventViewTransmitterSendStop) {
             // user release OK

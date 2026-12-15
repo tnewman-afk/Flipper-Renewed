@@ -9,12 +9,21 @@
 
 #include "subghz_read_raw.h"
 
-#define FRAME_HEIGHT 12
-#define MAX_LEN_PX   111
-#define MENU_ITEMS   4u
-#define UNLOCK_CNT   3
+#define FRAME_HEIGHT  12
+#define MAX_LEN_PX    111
+#define MENU_ITEMS    4u
+#define UNLOCK_CNT    3
+#define BTN_SLASH_W   3
+#define BTN_SLASH_GAP 1
 
-#define FLIP_TIMEOUT (500)
+#define FLIP_TIMEOUT (650)
+
+// Counter sits right aligned, never left of where the old "NN/NN" one started
+#define HISTORY_STAT_X_2DIGIT 105
+#define HISTORY_STAT_X_3DIGIT 99
+#define HISTORY_STAT_ICON_W   7
+#define HISTORY_STAT_GAP      2
+#define HISTORY_STAT_WARN_GAP 1
 
 typedef struct {
     FuriString* item_str;
@@ -38,7 +47,6 @@ static const Icon* ReceiverItemIcons[] = {
     [SubGhzProtocolTypeUnknown] = &I_Quest_7x8,
     [SubGhzProtocolTypeStatic] = &I_Static_9x7,
     [SubGhzProtocolTypeDynamic] = &I_Dynamic_9x7,
-    // [SubGhzProtocolWeatherStation] = &I_Weather_7x8,
     [SubGhzProtocolTypeBinRAW] = &I_Raw_9x7,
 };
 
@@ -66,6 +74,7 @@ typedef struct {
     FuriString* progress_str;
     bool hopping_enabled;
     bool bin_raw_enabled;
+    bool delete_old_enabled;
     bool show_sats;
     SubGhzRepeaterState repeater_state;
     SubGhzReceiverHistory* history;
@@ -211,6 +220,7 @@ void subghz_view_receiver_add_data_statusbar(
     const char* history_stat_str,
     bool hopping_enabled,
     bool bin_raw_enabled,
+    bool delete_old_enabled,
     bool show_sats,
     SubGhzRepeaterState repeater_state) {
     furi_assert(subghz_receiver);
@@ -223,6 +233,7 @@ void subghz_view_receiver_add_data_statusbar(
             furi_string_set(model->history_stat_str, history_stat_str);
             model->hopping_enabled = hopping_enabled;
             model->bin_raw_enabled = bin_raw_enabled;
+            model->delete_old_enabled = delete_old_enabled;
             model->show_sats = show_sats;
             model->repeater_state = repeater_state;
         },
@@ -253,7 +264,7 @@ void subghz_view_receiver_set_radio_device_type(
 
 static void subghz_view_receiver_draw_frame(Canvas* canvas, uint16_t idx, bool scrollbar) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 0, 0 + idx * FRAME_HEIGHT, scrollbar ? 122 : 127, FRAME_HEIGHT);
+    canvas_draw_box(canvas, 0, 0 + idx * FRAME_HEIGHT, scrollbar ? 123 : 127, FRAME_HEIGHT);
 
     canvas_set_color(canvas, ColorWhite);
     canvas_draw_dot(canvas, 0, 0 + idx * FRAME_HEIGHT);
@@ -261,8 +272,8 @@ static void subghz_view_receiver_draw_frame(Canvas* canvas, uint16_t idx, bool s
     canvas_draw_dot(canvas, 0, (0 + idx * FRAME_HEIGHT) + 1);
 
     canvas_draw_dot(canvas, 0, (0 + idx * FRAME_HEIGHT) + 11);
-    canvas_draw_dot(canvas, scrollbar ? 121 : 126, 0 + idx * FRAME_HEIGHT);
-    canvas_draw_dot(canvas, scrollbar ? 121 : 126, (0 + idx * FRAME_HEIGHT) + 11);
+    canvas_draw_dot(canvas, scrollbar ? 122 : 126, 0 + idx * FRAME_HEIGHT);
+    canvas_draw_dot(canvas, scrollbar ? 122 : 126, (0 + idx * FRAME_HEIGHT) + 11);
 }
 
 static void subghz_view_rssi_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
@@ -273,6 +284,113 @@ static void subghz_view_rssi_draw(Canvas* canvas, SubGhzViewReceiverModel* model
             canvas_draw_dot(canvas, 46 + i, 52);
         }
     }
+}
+
+// No denominator to print, so a hashmark marks what the number is. Two fixed slots, both
+// ending the number at the right margin. The two digit slot has to clear a four character
+// preset name, which the three digit one does not: by then the name is cut back to two
+static void
+    subghz_view_receiver_draw_history_stat(Canvas* canvas, SubGhzViewReceiverModel* model) {
+    const char* str = furi_string_get_cstr(model->history_stat_str);
+    if(*str == '\0') return;
+    canvas_set_font(canvas, FontSecondary);
+
+    const uint8_t x = (furi_string_size(model->history_stat_str) > 2) ? HISTORY_STAT_X_3DIGIT :
+                                                                        HISTORY_STAT_X_2DIGIT;
+
+    const uint8_t num_x = x + HISTORY_STAT_ICON_W + HISTORY_STAT_GAP;
+
+    // With a GPS attached the slot alternates with the satellite count, and says which it is
+    if(model->show_sats) {
+        canvas_draw_icon(canvas, x, 54, &I_Sats_6x9);
+    } else {
+        canvas_draw_icon(canvas, x, 55, &I_Hashmark_7x7);
+    }
+    canvas_draw_str(canvas, num_x, 62, str);
+    // Old signals are dropped to make room, so the number is not a running total. Both
+    // slots end the number at the same edge, so the mark lands in one place either way
+    if(model->delete_old_enabled && !model->show_sats) {
+        canvas_draw_str(
+            canvas, num_x + canvas_string_width(canvas, str) + HISTORY_STAT_WARN_GAP, 62, "!");
+    }
+}
+
+static void subghz_view_receiver_fit_width(Canvas* canvas, FuriString* str, size_t max_width) {
+    if(canvas_string_width(canvas, furi_string_get_cstr(str)) <= max_width) return;
+
+    size_t len = furi_string_size(str);
+    while(len > 0) {
+        len--;
+        furi_string_left(str, len);
+        furi_string_cat_str(str, "..");
+        if(canvas_string_width(canvas, furi_string_get_cstr(str)) <= max_width) return;
+        furi_string_left(str, len);
+    }
+    furi_string_set_str(str, "..");
+}
+
+static bool subghz_view_receiver_is_trim_punct(char c) {
+    return (c == ' ') || (c == '.') || (c == '-') || (c == '_');
+}
+
+static void subghz_view_receiver_draw_btn_slash(Canvas* canvas, int32_t x, int32_t baseline_y) {
+    // 3x7 steep '/' aligned with FontSecondary uppercase digits (rows baseline_y-7 .. baseline_y-1)
+    canvas_draw_line(canvas, x, baseline_y - 2, x, baseline_y - 1);
+    canvas_draw_line(canvas, x + 1, baseline_y - 5, x + 1, baseline_y - 3);
+    canvas_draw_line(canvas, x + 2, baseline_y - 7, x + 2, baseline_y - 6);
+}
+
+// Returns pointer into raw for the optional button suffix when it fits alongside a narrow slash,
+// or NULL when only `out` should be drawn as plain text.
+static const char* subghz_view_receiver_fit_item_str(
+    Canvas* canvas,
+    const char* raw,
+    FuriString* out,
+    size_t max_width) {
+    const char* sep = strpbrk(raw, "\t\v");
+    if(!sep) {
+        furi_string_set_str(out, raw);
+        subghz_view_receiver_fit_width(canvas, out, max_width);
+        return NULL;
+    }
+
+    const bool trim_name = (*sep == '\t');
+    const size_t name_len = (size_t)(sep - raw);
+    const char* suffix = sep + 1;
+    const char* slash = strchr(suffix, '/');
+    const size_t id_len = slash ? (size_t)(slash - suffix) : strlen(suffix);
+
+    // 1. Full protocol name + Fix/Sn (plus custom narrow '/' + Btn if present and fits)
+    furi_string_printf(out, "%.*s %.*s", (int)name_len, raw, (int)id_len, suffix);
+    const size_t base_width = canvas_string_width(canvas, furi_string_get_cstr(out));
+    if(slash && (slash[1] != '\0')) {
+        const char* btn = slash + 1;
+        const size_t btn_width = canvas_string_width(canvas, btn);
+        if(base_width + BTN_SLASH_GAP + BTN_SLASH_W + BTN_SLASH_GAP + btn_width <= max_width) {
+            return btn;
+        }
+    }
+
+    // 2. Drop optional /Btn, keep full protocol name + Fix/Sn
+    if(base_width <= max_width) return NULL;
+
+    // 3. Trim protocol name with ".." so the full Fix/Sn stays visible (unless full name kept)
+    if(trim_name) {
+        size_t nlen = name_len;
+        while(nlen > 2) {
+            nlen--;
+            while((nlen > 2) && subghz_view_receiver_is_trim_punct(raw[nlen - 1])) {
+                nlen--;
+            }
+            furi_string_printf(out, "%.*s.. %.*s", (int)nlen, raw, (int)id_len, suffix);
+            if(canvas_string_width(canvas, furi_string_get_cstr(out)) <= max_width) return NULL;
+        }
+    }
+
+    // Keep full protocol name and trim the end of Fix/Sn with ".."
+    furi_string_printf(out, "%.*s %.*s", (int)name_len, raw, (int)id_len, suffix);
+    subghz_view_receiver_fit_width(canvas, out, max_width);
+    return NULL;
 }
 
 void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
@@ -295,7 +413,8 @@ void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
         SubGhzReceiverMenuItem* item_menu;
 
         for(size_t i = 0; i < MIN(model->history_item, MENU_ITEMS); ++i) {
-            size_t idx = CLAMP((uint16_t)(i + model->list_offset), model->history_item, 0);
+            size_t idx =
+                CLAMP((uint16_t)(i + model->list_offset), (uint16_t)(model->history_item - 1), 0);
             item_menu = SubGhzReceiverMenuItemArray_get(model->history->data, idx);
             if(item_menu == NULL) {
                 break;
@@ -303,27 +422,48 @@ void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
             if(item_menu->type == 0) {
                 break;
             }
-            if(item_menu->repeats) {
-                furi_string_printf(
-                    str_buff,
-                    "x%u: %s",
-                    item_menu->repeats + 1,
-                    furi_string_get_cstr(item_menu->item_str));
-            } else {
-                furi_string_set(str_buff, item_menu->item_str);
-            }
+            const size_t max_width = scrollbar ? MAX_LEN_PX - 4 : MAX_LEN_PX;
+            bool draw_time = false;
             if(model->idx == idx) {
                 subghz_view_receiver_draw_frame(canvas, i, scrollbar);
                 if(model->show_time) {
-                    // Show time of signal one moment
-                    furi_string_set(str_buff, item_menu->time);
+                    // Show signal number and time of signal one moment
+                    furi_string_printf(
+                        str_buff,
+                        "%u. %s %s",
+                        (unsigned int)(idx + 1),
+                        (idx < 99) ? "Received at" : "Received",
+                        furi_string_get_cstr(item_menu->time));
+                    draw_time = true;
                 }
             } else {
                 canvas_set_color(canvas, ColorBlack);
             }
-            elements_string_fit_width(canvas, str_buff, scrollbar ? MAX_LEN_PX - 7 : MAX_LEN_PX);
+            const char* btn = NULL;
+            FuriString* counted = NULL;
+            if(draw_time) {
+                subghz_view_receiver_fit_width(canvas, str_buff, max_width);
+            } else {
+                const char* raw = furi_string_get_cstr(item_menu->item_str);
+                if(item_menu->repeats) {
+                    // Seen before: say how many times, ahead of the name so it is never trimmed
+                    counted = furi_string_alloc_printf("x%u: %s", item_menu->repeats + 1, raw);
+                    raw = furi_string_get_cstr(counted);
+                }
+                btn = subghz_view_receiver_fit_item_str(canvas, raw, str_buff, max_width);
+            }
+            const int32_t text_y = 9 + i * FRAME_HEIGHT;
             canvas_draw_icon(canvas, 4, 2 + i * FRAME_HEIGHT, ReceiverItemIcons[item_menu->type]);
-            canvas_draw_str(canvas, 15, 9 + i * FRAME_HEIGHT, furi_string_get_cstr(str_buff));
+            canvas_draw_str(canvas, 15, text_y, furi_string_get_cstr(str_buff));
+            if(btn) {
+                const int32_t slash_x =
+                    15 + canvas_string_width(canvas, furi_string_get_cstr(str_buff)) +
+                    BTN_SLASH_GAP;
+                subghz_view_receiver_draw_btn_slash(canvas, slash_x, text_y);
+                canvas_draw_str(canvas, slash_x + BTN_SLASH_W + BTN_SLASH_GAP, text_y, btn);
+            }
+            // btn points into counted, so it goes only once the row is drawn
+            if(counted) furi_string_free(counted);
             furi_string_reset(str_buff);
         }
         if(scrollbar) {
@@ -380,12 +520,12 @@ void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
         canvas_draw_str(canvas, 74, 62, "Locked");
         break;
     case SubGhzViewReceiverBarShowToUnlockPress:
-        canvas_draw_str(canvas, 44, 62, furi_string_get_cstr(model->frequency_str));
+        canvas_draw_str(canvas, 43, 62, furi_string_get_cstr(model->frequency_str));
 #ifdef SUBGHZ_EXT_PRESET_NAME
         if(model->history_item == 0 && model->mode == SubGhzViewReceiverModeLive) {
             canvas_draw_str(
                 canvas,
-                44 + canvas_string_width(canvas, furi_string_get_cstr(model->frequency_str)) + 1,
+                43 + canvas_string_width(canvas, furi_string_get_cstr(model->frequency_str)) + 1,
                 62,
                 "MHz");
             const char* str = furi_string_get_cstr(model->preset_str);
@@ -398,25 +538,12 @@ void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
                 vertical_offset,
                 str);
         } else {
-            canvas_draw_str(canvas, 79, 62, furi_string_get_cstr(model->preset_str));
+            canvas_draw_str(canvas, 78, 62, furi_string_get_cstr(model->preset_str));
         }
 #else
-        canvas_draw_str(canvas, 79, 62, furi_string_get_cstr(model->preset_str));
+        canvas_draw_str(canvas, 78, 62, furi_string_get_cstr(model->preset_str));
 #endif
-        if(!furi_string_empty(model->history_stat_str)) {
-            canvas_draw_str_aligned(
-                canvas,
-                114,
-                62,
-                AlignRight,
-                AlignBottom,
-                furi_string_get_cstr(model->history_stat_str));
-            if(model->show_sats) {
-                canvas_draw_icon(canvas, 118, 54, &I_Sats_6x9);
-            } else {
-                canvas_draw_icon(canvas, 116, 53, &I_sub1_10px);
-            }
-        }
+        subghz_view_receiver_draw_history_stat(canvas, model);
         canvas_set_font(canvas, FontSecondary);
         elements_bold_rounded_frame(canvas, 14, 8, 99, 48);
         elements_multiline_text(canvas, 65, 26, "To unlock\npress:");
@@ -432,13 +559,11 @@ void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
         break;
     default: {
         const char* frequency_str = furi_string_get_cstr(model->frequency_str);
-        canvas_draw_str(canvas, 44, 62, frequency_str);
+        canvas_draw_str(canvas, 43, 62, frequency_str);
 #ifdef SUBGHZ_EXT_PRESET_NAME
         if(model->history_item == 0 && model->mode == SubGhzViewReceiverModeLive) {
-            if(*frequency_str) {
-                canvas_draw_str(
-                    canvas, 44 + canvas_string_width(canvas, frequency_str) + 1, 62, "MHz");
-            }
+            canvas_draw_str(
+                canvas, 43 + canvas_string_width(canvas, frequency_str) + 1, 62, "MHz");
             const char* str = furi_string_get_cstr(model->preset_str);
             const uint8_t vertical_offset = 7;
             const uint8_t horizontal_offset = 3;
@@ -449,25 +574,12 @@ void subghz_view_receiver_draw(Canvas* canvas, SubGhzViewReceiverModel* model) {
                 vertical_offset,
                 str);
         } else {
-            canvas_draw_str(canvas, 79, 62, furi_string_get_cstr(model->preset_str));
+            canvas_draw_str(canvas, 78, 62, furi_string_get_cstr(model->preset_str));
         }
 #else
-        canvas_draw_str(canvas, 79, 62, furi_string_get_cstr(model->preset_str));
+        canvas_draw_str(canvas, 78, 62, furi_string_get_cstr(model->preset_str));
 #endif
-        if(!furi_string_empty(model->history_stat_str)) {
-            canvas_draw_str_aligned(
-                canvas,
-                114,
-                62,
-                AlignRight,
-                AlignBottom,
-                furi_string_get_cstr(model->history_stat_str));
-            if(model->show_sats) {
-                canvas_draw_icon(canvas, 118, 54, &I_Sats_6x9);
-            } else {
-                canvas_draw_icon(canvas, 116, 53, &I_sub1_10px);
-            }
-        }
+        subghz_view_receiver_draw_history_stat(canvas, model);
     } break;
     }
 }
@@ -565,8 +677,8 @@ bool subghz_view_receiver_input(InputEvent* event, void* context) {
             false);
         consumed = true;
     } else if(event->key == InputKeyOk) {
+        // Short opens the signal, holding sends it for as long as OK is held
         SubGhzCustomEvent new_event;
-
         switch(event->type) {
         case InputTypeShort:
             new_event = SubGhzCustomEventViewReceiverOK;
@@ -623,7 +735,6 @@ void subghz_view_receiver_exit(void* context) {
                         furi_string_free(item_menu->item_str);
                         furi_string_free(item_menu->time);
                         item_menu->type = 0;
-                        item_menu->repeats = 0;
                     }
                 SubGhzReceiverMenuItemArray_reset(model->history->data);
                 model->idx = 0;
@@ -697,7 +808,6 @@ void subghz_view_receiver_free(SubGhzViewReceiver* subghz_receiver) {
                         furi_string_free(item_menu->item_str);
                         furi_string_free(item_menu->time);
                         item_menu->type = 0;
-                        item_menu->repeats = 0;
                     }
                 SubGhzReceiverMenuItemArray_clear(model->history->data);
                 free(model->history);
@@ -734,23 +844,35 @@ void subghz_view_receiver_delete_item(SubGhzViewReceiver* subghz_receiver, uint1
                 furi_string_free(item->item_str);
                 furi_string_free(item->time);
                 item->type = 0;
-                item->repeats = 0;
                 SubGhzReceiverMenuItemArray_remove_v(model->history->data, idx, idx + 1);
 
-                if(model->history_item == 5) {
-                    if(model->idx >= 2) {
-                        model->idx = model->history_item - 1;
-                    }
-                }
                 model->history_item--;
 
-                if(model->idx && (model->idx > idx || model->idx == model->history_item)) {
-                    model->idx--;
+                // Everything above the hole slid down by one, so the cursor follows it
+                if(model->idx > idx) model->idx--;
+                if(model->history_item == 0) {
+                    model->idx = 0;
+                } else if(model->idx >= model->history_item) {
+                    model->idx = model->history_item - 1;
+                }
+
+                // The incremental scroller steps the window by one and underflows on a
+                // cursor near the top, so the window is clamped here instead. A stale
+                // offset makes two rows resolve to the same item
+                if(model->history_item <= MENU_ITEMS) {
+                    model->list_offset = 0;
+                } else {
+                    const uint16_t max_offset = (uint16_t)(model->history_item - MENU_ITEMS);
+                    if(model->list_offset > max_offset) model->list_offset = max_offset;
+                    if(model->idx < model->list_offset) {
+                        model->list_offset = model->idx;
+                    } else if(model->idx >= model->list_offset + MENU_ITEMS) {
+                        model->list_offset = (uint16_t)(model->idx - (MENU_ITEMS - 1));
+                    }
                 }
             }
         },
         true);
-    subghz_view_receiver_update_offset(subghz_receiver);
 }
 
 void subghz_view_receiver_enable_draw_callback(SubGhzViewReceiver* subghz_receiver) {
@@ -774,7 +896,7 @@ void subghz_view_receiver_set_idx_menu(SubGhzViewReceiver* subghz_receiver, uint
         SubGhzViewReceiverModel * model,
         {
             model->idx = CLAMP(idx, model->history_item ? model->history_item - 1 : 0, 0);
-            if(model->idx > 2) model->list_offset = idx - 2;
+            if(model->idx > 2) model->list_offset = model->idx - 2;
         },
         true);
     subghz_view_receiver_update_offset(subghz_receiver);

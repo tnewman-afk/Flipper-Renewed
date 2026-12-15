@@ -44,6 +44,18 @@ typedef enum {
 
     NfcEventTypeListenerActivated, /**< The listener has been activated by the reader. */
     NfcEventTypePollerReady, /**< The card has been activated by the poller. */
+
+    /**
+     * @brief Time to transmit again, with no reader request involved.
+     *
+     * Raised only by a technology whose hardware cannot report anything while emulating, so
+     * pacing is the only event there is. Appended last on purpose: this is an exported header,
+     * and inserting it earlier would renumber the values a built application already holds.
+     *
+     * The command the callback returns is not honoured for this event, and it carries no data -
+     * the event's buffer is left over from the last reception.
+     */
+    NfcEventTypeListenerTick,
 } NfcEventType;
 
 /**
@@ -72,7 +84,8 @@ typedef enum {
     NfcCommandContinue, /**< Continue operation normally. */
     NfcCommandReset, /**< Reset the current state. */
     NfcCommandStop, /**< Stop the current operation. */
-    NfcCommandSleep, /**< Switch Nfc hardware to low-power mode. */
+    NfcCommandSleep, /**< Listener: return to IDLE (ISO14443-A: REQA or WUPA wakes it). */
+    NfcCommandHalt, /**< Listener: enter HALT (ISO14443-A: only WUPA wakes it). */
 } NfcCommand;
 
 /**
@@ -106,6 +119,7 @@ typedef enum {
     NfcTechIso14443b, /**< Configure the Nfc instance to use the ISO14443-3B technology. */
     NfcTechIso15693, /**< Configure the Nfc instance to use the ISO15693 technology. */
     NfcTechFelica, /**< Configure the Nfc instance to use the FeliCa technology. */
+    NfcTechTexkom, /**< Configure the Nfc instance to use the Texkom technology. */
 
     NfcTechNum, /**< Technologies count. Internal use. */
 } NfcTech;
@@ -215,6 +229,77 @@ void nfc_start(Nfc* instance, NfcEventCallback callback, void* context);
  * @param[in,out] instance pointer to the instance to be stopped.
  */
 void nfc_stop(Nfc* instance);
+
+/**
+ * @brief Enumeration of frame trace event types.
+ *
+ * New types are only ever appended: a callback must ignore the types it does not know.
+ */
+typedef enum {
+    NfcTraceEventTypeRx, /**< A frame was received by this device. */
+    NfcTraceEventTypeTx, /**< A frame was transmitted by this device. */
+    NfcTraceEventTypeActivated, /**< Listener: the chip answered ISO14443-3A anticollision by itself, with the UID (4 or 7 bytes, as sent), ATQA[2] and SAK in the frame. */
+    NfcTraceEventTypeRxUnanswered, /**< ISO14443-3A listener: a reader frame the chip took outside ACTIVE and left unanswered, never seen by the listener: a HLTA or REQA to a halted card, 40(7). Parity false. REQA, WUPA, 40(7), 20(7) come as 7 bits; another 7-bit frame may come as 8 bits, bit 8 = 0. Best effort: back-to-back frames may merge, so a missing frame proves nothing. */
+} NfcTraceEventType;
+
+/**
+ * @brief Frame trace options, combined with bitwise OR.
+ */
+typedef enum {
+    NfcTraceFlagNone = 0,
+    /** ISO14443-3A listener: keep the reader's parity bits. Experimental, may become a no-op. */
+    NfcTraceFlagIso14443aRawRxParity = (1U << 0),
+} NfcTraceFlag;
+
+/**
+ * @brief Frame trace event.
+ *
+ * Timestamps are DWT cycle counter values (64 MHz, wrapping every 67 s, stopped in deep sleep),
+ * taken from the chip IRQ where it marks the edge, else read in the worker. Where the hardware
+ * does not time one edge of a frame, start == end.
+ */
+typedef struct {
+    NfcTraceEventType type; /**< Type of the event. */
+    const BitBuffer* frame; /**< The frame. */
+    bool parity; /**< Whether the frame's parity bits are the ones that were on air. */
+    uint32_t start; /**< Cycle counter value when the frame started. */
+    uint32_t end; /**< Cycle counter value when the frame ended. */
+} NfcTraceEvent;
+
+/**
+ * @brief Frame trace callback.
+ *
+ * Runs in the NFC worker thread, in time order, with a received frame reported once the reply
+ * to it is sent, an unanswered one at once. The next reader frame may already be arriving: it
+ * must not block, allocate or touch storage.
+ *
+ * @param[in] event pointer to the event; it and its frame are valid only during the call.
+ * @param[in] context pointer to a user-specific context.
+ */
+typedef void (*NfcTraceCallback)(const NfcTraceEvent* event, void* context);
+
+/**
+ * @brief Set the frame trace callback. Listener mode only: pollers report nothing.
+ *
+ * With NfcTraceFlagIso14443aRawRxParity the chip keeps the reader's parity bits once its own
+ * anticollision is done, except in a session a WUPA woke from HALT: there the chip goes deaf
+ * after the first transparent TX until the field drops. Such frames come with parity false.
+ *
+ * An ISO14443-3A listener also reports the frames its chip leaves unanswered, at the cost of a
+ * worker wake-up for each anticollision frame the chip answers by itself.
+ *
+ * May only be called while the instance is not running. Replaces any previous callback.
+ *
+ * @param[in,out] instance pointer to the instance to be modified.
+ * @param[in] flags combination of NfcTraceFlag values.
+ * @param[in] callback pointer to the callback, NULL to stop tracing.
+ * @param[in] context pointer to a user-specific context (will be passed to the callback).
+ */
+void nfc_set_trace_callback(
+    Nfc* instance,
+    uint32_t flags,
+    NfcTraceCallback callback,
+    void* context);
 
 /**
  * @brief Transmit and receive a data frame in poller mode.
@@ -397,6 +482,31 @@ void nfc_felica_listener_timer_anticol_start(Nfc* instance, uint8_t target_time_
  * @param[in, out] instance instance pointer to the instance to be configured.
  */
 void nfc_felica_listener_timer_anticol_stop(Nfc* instance);
+
+/******************* Texkom specific API *******************/
+
+/**
+ * @brief Capture one Texkom impulse train in poller mode.
+ *
+ * A Texkom tag is never asked anything - it repeats one frame for as long as it is in a field -
+ * so this receives without transmitting first, and blocks until a whole repetition has been
+ * captured or the attempt times out.
+ *
+ * What lands in the buffer is not the frame but the gaps between the impulses that carry it, one
+ * byte per gap, in capture samples.
+ *
+ * Must ONLY be used inside the callback function, and only on a poller configured for
+ * NfcTechTexkom - nothing checks the technology, so on any other one this returns that
+ * technology's bytes silently reinterpreted as gap lengths. Calling it outside the callback is a
+ * furi_check failure.
+ *
+ * @param[in,out] instance pointer to the instance to receive with.
+ * @param[out] rx_buffer pointer to the buffer to be filled with gap lengths. Must hold at least
+ *                       as many bytes as the longest frame has gaps, which is 127.
+ * @returns NfcErrorNone on success, NfcErrorTimeout if no frame arrived, or another error
+ *          code on failure.
+ */
+NfcError nfc_texkom_poller_rx(Nfc* instance, BitBuffer* rx_buffer);
 
 #ifdef __cplusplus
 }

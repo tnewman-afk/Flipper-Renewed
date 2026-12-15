@@ -24,12 +24,6 @@ bool subghz_scene_save_success_on_event(void* context, SceneManagerEvent event) 
     SubGhz* subghz = context;
     if(event.type == SceneManagerEventTypeCustom) {
         if(event.event == SubGhzCustomEventSceneSaveSuccess) {
-#ifdef SUBGHZ_ADD_MANUALLY
-            while(scene_manager_previous_scene(subghz->scene_manager))
-                ;
-            scene_manager_stop(subghz->scene_manager);
-            view_dispatcher_stop(subghz->view_dispatcher);
-#else
             if(!scene_manager_has_previous_scene(subghz->scene_manager, SubGhzSceneDecodeRAW)) {
                 if(!scene_manager_search_and_switch_to_previous_scene(
                        subghz->scene_manager, SubGhzSceneReceiver)) {
@@ -50,10 +44,9 @@ bool subghz_scene_save_success_on_event(void* context, SceneManagerEvent event) 
                 subghz->idx_menu_chosen = 0;
                 subghz_txrx_set_rx_callback(subghz->txrx, NULL, subghz);
 
-                if(subghz_file_encoder_worker_is_running(subghz->decode_raw_file_worker_encoder)) {
-                    subghz_file_encoder_worker_stop(subghz->decode_raw_file_worker_encoder);
-                }
-                subghz_file_encoder_worker_free(subghz->decode_raw_file_worker_encoder);
+                subghz_receiver_reset(subghz_txrx_get_receiver(subghz->txrx));
+
+                subghz_decode_raw_worker_free(subghz);
 
                 subghz->state_notifications = SubGhzNotificationStateIDLE;
                 subghz_rx_key_state_set(subghz, SubGhzRxKeyStateIDLE);
@@ -65,7 +58,6 @@ bool subghz_scene_save_success_on_event(void* context, SceneManagerEvent event) 
                     scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSaved);
                 }
             }
-#endif
             return true;
         }
     }

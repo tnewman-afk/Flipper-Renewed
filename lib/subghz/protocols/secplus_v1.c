@@ -4,6 +4,7 @@
 #include "../blocks/encoder.h"
 #include "../blocks/generic.h"
 #include "../blocks/math.h"
+#include "common.h"
 
 /*
 * Help
@@ -25,6 +26,15 @@
 #define SECPLUS_V1_PACKET_1_ACCEPTED   (1 << 0)
 #define SECPLUS_V1_PACKET_2_ACCEPTED   (1 << 1)
 
+/*
+ * The start pulse of each packet follows ~60 ms of silence and can be cut short
+ * by receiver/PA turn-on (~317-383 us for te_short, ~1263-1341 us for te_long)
+ * while subsequent pulses stay within te_delta. Allowing +/- 3 * te_delta on
+ * the start pulse only keeps Packet 1 (200-800 us) and Packet 2 (1200-1800 us)
+ * well separated and matches te_long's existing tolerance in DecoderData.
+ */
+#define SECPLUS_V1_START_BIT_DELTA 3
+
 static const SubGhzBlockConst subghz_protocol_secplus_v1_const = {
     .te_short = 500,
     .te_long = 1500,
@@ -42,6 +52,7 @@ struct SubGhzProtocolDecoderSecPlus_v1 {
     uint8_t base_packet_index;
     uint8_t data_array[44];
 };
+SUBGHZ_ASSERT_DECODER_COMMON_LAYOUT(SubGhzProtocolDecoderSecPlus_v1);
 
 struct SubGhzProtocolEncoderSecPlus_v1 {
     SubGhzProtocolEncoderBase base;
@@ -51,6 +62,7 @@ struct SubGhzProtocolEncoderSecPlus_v1 {
 
     uint8_t data_array[44];
 };
+SUBGHZ_ASSERT_ENCODER_GENERIC_LAYOUT(SubGhzProtocolEncoderSecPlus_v1);
 
 typedef enum {
     SecPlus_v1DecoderStepReset = 0,
@@ -61,26 +73,26 @@ typedef enum {
 
 const SubGhzProtocolDecoder subghz_protocol_secplus_v1_decoder = {
     .alloc = subghz_protocol_decoder_secplus_v1_alloc,
-    .free = subghz_protocol_decoder_secplus_v1_free,
+    .free = subghz_protocol_decoder_common_free,
 
     .feed = subghz_protocol_decoder_secplus_v1_feed,
     .reset = subghz_protocol_decoder_secplus_v1_reset,
 
     .get_hash_data = NULL,
-    .get_hash_data_long = subghz_protocol_decoder_secplus_v1_get_hash_data,
-    .serialize = subghz_protocol_decoder_secplus_v1_serialize,
+
+    .get_hash_data_long = subghz_protocol_decoder_common_get_hash_data_long,
+    .serialize = subghz_protocol_decoder_common_serialize,
     .deserialize = subghz_protocol_decoder_secplus_v1_deserialize,
     .get_string = subghz_protocol_decoder_secplus_v1_get_string,
-    .get_string_brief = NULL,
 };
 
 const SubGhzProtocolEncoder subghz_protocol_secplus_v1_encoder = {
     .alloc = subghz_protocol_encoder_secplus_v1_alloc,
-    .free = subghz_protocol_encoder_secplus_v1_free,
+    .free = subghz_protocol_encoder_common_free,
 
     .deserialize = subghz_protocol_encoder_secplus_v1_deserialize,
-    .stop = subghz_protocol_encoder_secplus_v1_stop,
-    .yield = subghz_protocol_encoder_secplus_v1_yield,
+    .stop = subghz_protocol_encoder_common_stop,
+    .yield = subghz_protocol_encoder_common_yield,
 };
 
 const SubGhzProtocol subghz_protocol_secplus_v1 = {
@@ -95,23 +107,8 @@ const SubGhzProtocol subghz_protocol_secplus_v1 = {
 
 void* subghz_protocol_encoder_secplus_v1_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
-    SubGhzProtocolEncoderSecPlus_v1* instance = malloc(sizeof(SubGhzProtocolEncoderSecPlus_v1));
-
-    instance->base.protocol = &subghz_protocol_secplus_v1;
-    instance->generic.protocol_name = instance->base.protocol->name;
-
-    instance->encoder.repeat = 3;
-    instance->encoder.size_upload = 128;
-    instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
-    instance->encoder.is_running = false;
-    return instance;
-}
-
-void subghz_protocol_encoder_secplus_v1_free(void* context) {
-    furi_assert(context);
-    SubGhzProtocolEncoderSecPlus_v1* instance = context;
-    free(instance->encoder.upload);
-    free(instance);
+    return subghz_protocol_encoder_common_alloc(
+        sizeof(SubGhzProtocolEncoderSecPlus_v1), &subghz_protocol_secplus_v1, 3, 128);
 }
 
 /**
@@ -224,17 +221,33 @@ static bool subghz_protocol_secplus_v1_encode(SubGhzProtocolEncoderSecPlus_v1* i
     // Experemental case - we dont know counter size exactly, so just will be think that it is in range of 0xE6000000 - 0xFFFFFFFF
 
     // Check for OFEX (overflow experimental) mode
-    if(furi_hal_subghz_get_rolling_counter_mult() != -0x7FFFFFFF) {
+    int32_t mult = furi_hal_subghz_get_rolling_counter_mult();
+    if(mult != -0x7FFFFFFF) {
+        // Security+ 1.0 steps rolling codes by 2 per press (bit 0 is 0 so bit-reversed
+        // rolling always fits in 20 base-3 digits, <= 0xCFD41B90). Map +/-1 to +/-2
+        // so default "+1" counter mode advances by one real button press.
+        if(mult == 1) {
+            mult = 2;
+        } else if(mult == -1) {
+            mult = -2;
+        }
         // standart counter mode. PULL data from subghz_block_generic_global variables
         if(!subghz_block_generic_global_counter_override_get(&rolling)) {
             // if counter_override_get return FALSE then counter was not changed and we increase counter by standart mult value
-            if((rolling + furi_hal_subghz_get_rolling_counter_mult()) > 0xFFFFFFFF) {
-                rolling = 0xE6000000;
+            int64_t next = (int64_t)rolling + mult;
+            if(next > 0xFFFFFFFFLL) {
+                rolling = 0;
+            } else if(next < 0) {
+                rolling = 0xFFFFFFFE;
             } else {
-                rolling += furi_hal_subghz_get_rolling_counter_mult();
+                rolling = (uint32_t)next;
             }
         }
-        if(rolling < 0xE6000000) rolling = 0xE6000000;
+        // Keep bit-reversed rolling within 20 base-3 digits (<= 3^20 - 1 = 0xCFD41B90),
+        // otherwise the top trit is silently dropped during encoding.
+        if(subghz_protocol_blocks_reverse_key(rolling, 32) > 0xCFD41B90) {
+            rolling = (mult < 0) ? (rolling & 0xFFFFFFFE) : ((rolling + 1) & 0xFFFFFFFE);
+        }
     } else {
         // OFEX (overflow experimental) mode
         if((rolling + 0x1) > 0xFFFFFFFF) {
@@ -330,42 +343,10 @@ SubGhzProtocolStatus
     return ret;
 }
 
-void subghz_protocol_encoder_secplus_v1_stop(void* context) {
-    SubGhzProtocolEncoderSecPlus_v1* instance = context;
-    instance->encoder.is_running = false;
-}
-
-LevelDuration subghz_protocol_encoder_secplus_v1_yield(void* context) {
-    SubGhzProtocolEncoderSecPlus_v1* instance = context;
-
-    if(instance->encoder.repeat == 0 || !instance->encoder.is_running) {
-        instance->encoder.is_running = false;
-        return level_duration_reset();
-    }
-
-    LevelDuration ret = instance->encoder.upload[instance->encoder.front];
-
-    if(++instance->encoder.front == instance->encoder.size_upload) {
-        if(!subghz_block_generic_global.endless_tx) instance->encoder.repeat--;
-        instance->encoder.front = 0;
-    }
-
-    return ret;
-}
-
 void* subghz_protocol_decoder_secplus_v1_alloc(SubGhzEnvironment* environment) {
     UNUSED(environment);
-    SubGhzProtocolDecoderSecPlus_v1* instance = malloc(sizeof(SubGhzProtocolDecoderSecPlus_v1));
-    instance->base.protocol = &subghz_protocol_secplus_v1;
-    instance->generic.protocol_name = instance->base.protocol->name;
-
-    return instance;
-}
-
-void subghz_protocol_decoder_secplus_v1_free(void* context) {
-    furi_assert(context);
-    SubGhzProtocolDecoderSecPlus_v1* instance = context;
-    free(instance);
+    return subghz_protocol_decoder_common_alloc(
+        sizeof(SubGhzProtocolDecoderSecPlus_v1), &subghz_protocol_secplus_v1);
 }
 
 void subghz_protocol_decoder_secplus_v1_reset(void* context) {
@@ -434,7 +415,7 @@ void subghz_protocol_decoder_secplus_v1_feed(void* context, bool level, uint32_t
     case SecPlus_v1DecoderStepSearchStartBit:
         if(level) {
             if(DURATION_DIFF(duration, subghz_protocol_secplus_v1_const.te_short) <
-               subghz_protocol_secplus_v1_const.te_delta) {
+               subghz_protocol_secplus_v1_const.te_delta * SECPLUS_V1_START_BIT_DELTA) {
                 instance->base_packet_index = SECPLUS_V1_PACKET_1_INDEX_BASE;
                 instance
                     ->data_array[instance->decoder.decode_count_bit + instance->base_packet_index] =
@@ -443,7 +424,7 @@ void subghz_protocol_decoder_secplus_v1_feed(void* context, bool level, uint32_t
                 instance->decoder.parser_step = SecPlus_v1DecoderStepSaveDuration;
             } else if(
                 DURATION_DIFF(duration, subghz_protocol_secplus_v1_const.te_long) <
-                subghz_protocol_secplus_v1_const.te_delta) {
+                subghz_protocol_secplus_v1_const.te_delta * SECPLUS_V1_START_BIT_DELTA) {
                 instance->base_packet_index = SECPLUS_V1_PACKET_2_INDEX_BASE;
                 instance
                     ->data_array[instance->decoder.decode_count_bit + instance->base_packet_index] =
@@ -531,22 +512,6 @@ void subghz_protocol_decoder_secplus_v1_feed(void* context, bool level, uint32_t
         }
         break;
     }
-}
-
-uint32_t subghz_protocol_decoder_secplus_v1_get_hash_data(void* context) {
-    furi_assert(context);
-    SubGhzProtocolDecoderSecPlus_v1* instance = context;
-    return subghz_protocol_blocks_get_hash_data_long(
-        &instance->decoder, (instance->decoder.decode_count_bit / 8) + 1);
-}
-
-SubGhzProtocolStatus subghz_protocol_decoder_secplus_v1_serialize(
-    void* context,
-    FlipperFormat* flipper_format,
-    SubGhzRadioPreset* preset) {
-    furi_assert(context);
-    SubGhzProtocolDecoderSecPlus_v1* instance = context;
-    return subghz_block_generic_serialize(&instance->generic, flipper_format, preset);
 }
 
 SubGhzProtocolStatus

@@ -450,6 +450,21 @@ void canvas_draw_glyph(Canvas* canvas, int32_t x, int32_t y, uint16_t ch);
  */
 void canvas_set_bitmap_mode(Canvas* canvas, bool alpha);
 
+/** Set canvas orientation
+ *
+ * @param      canvas       Canvas instance
+ * @param      orientation  CanvasOrientation
+ */
+void canvas_set_orientation(Canvas* canvas, CanvasOrientation orientation);
+
+/** Get canvas orientation
+ *
+ * @param      canvas  Canvas instance
+ *
+ * @return     CanvasOrientation
+ */
+CanvasOrientation canvas_get_orientation(const Canvas* canvas);
+
 /** Draw rounded-corner frame of width, height at x,y, with round value radius
  *
  * @param      canvas  Canvas instance
@@ -483,6 +498,25 @@ void canvas_draw_rbox(
     size_t width,
     size_t height,
     size_t radius);
+
+/** Draw the first frame of an icon as a bitmap of the given size
+ *
+ * Unleashed API, kept so apps built for Unleashed load unchanged.
+ *
+ * @param      canvas  Canvas instance
+ * @param      x       x coordinate
+ * @param      y       y coordinate
+ * @param      w       bitmap width
+ * @param      h       bitmap height
+ * @param      icon    Icon instance
+ */
+void canvas_draw_icon_bitmap(
+    Canvas* canvas,
+    uint8_t x,
+    uint8_t y,
+    int16_t w,
+    int16_t h,
+    const Icon* icon);
 
 #ifdef __cplusplus
 }

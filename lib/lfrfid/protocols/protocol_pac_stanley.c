@@ -4,6 +4,7 @@
 #include <toolbox/hex.h>
 #include <bit_lib/bit_lib.h>
 #include "lfrfid_protocols.h"
+#include "lfrfid_write_fill.h"
 
 #define PAC_STANLEY_ENCODED_BIT_SIZE   (128)
 #define PAC_STANLEY_ENCODED_BYTE_SIZE  (((PAC_STANLEY_ENCODED_BIT_SIZE) / 8))
@@ -44,7 +45,8 @@ uint8_t* protocol_pac_stanley_get_data(ProtocolPACStanley* protocol) {
 }
 
 static void protocol_pac_stanley_decode(ProtocolPACStanley* protocol) {
-    uint8_t asciiCardId[8];
+    // hex_chars_to_uint8() reads until a terminator, so leave room for one
+    uint8_t asciiCardId[9] = {0};
     for(size_t idx = 0; idx < 8; idx++) {
         uint8_t byte = bit_lib_reverse_8_fast(bit_lib_get_bits(
             protocol->encoded_data,
@@ -87,6 +89,7 @@ static bool protocol_pac_stanley_can_be_decoded(ProtocolPACStanley* protocol) {
 
 void protocol_pac_stanley_decoder_start(ProtocolPACStanley* protocol) {
     memset(protocol->data, 0, PAC_STANLEY_DECODED_DATA_SIZE);
+    memset(protocol->encoded_data, 0, PAC_STANLEY_ENCODED_BYTE_FULL_SIZE);
     protocol->inverted = false;
     protocol->got_preamble = false;
 }
@@ -190,13 +193,11 @@ bool protocol_pac_stanley_write_data(ProtocolPACStanley* protocol, void* data) {
     protocol_pac_stanley_encoder_start(protocol);
 
     if(request->write_type == LFRFIDWriteTypeT5577) {
-        request->t5577.block[0] = LFRFID_T5577_MODULATION_DIRECT | LFRFID_T5577_BITRATE_RF_32 |
-                                  (4 << LFRFID_T5577_MAXBLOCK_SHIFT);
-        request->t5577.block[1] = bit_lib_get_bits_32(protocol->encoded_data, 0, 32);
-        request->t5577.block[2] = bit_lib_get_bits_32(protocol->encoded_data, 32, 32);
-        request->t5577.block[3] = bit_lib_get_bits_32(protocol->encoded_data, 64, 32);
-        request->t5577.block[4] = bit_lib_get_bits_32(protocol->encoded_data, 96, 32);
-        request->t5577.blocks_to_write = 5;
+        lfrfid_write_fill_t5577(
+            request,
+            LFRFID_T5577_MODULATION_DIRECT | LFRFID_T5577_BITRATE_RF_32 |
+                (4 << LFRFID_T5577_MAXBLOCK_SHIFT),
+            protocol->encoded_data);
         result = true;
     }
     return result;
