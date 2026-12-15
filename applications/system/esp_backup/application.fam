@@ -1,0 +1,42 @@
+App(
+    appid="esp_backup",
+    name="[ESP] Backup & Restore",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="esp_backup_app",
+    requires=["gui", "dialogs", "storage", "notification"],
+    stack_size=2 * 1024,
+    order=91,
+    fap_icon="esp_backup_10px.png",
+    fap_icon_assets="images",
+    fap_category="GPIO/ESP",
+    fap_version=(1, 0),
+    fap_description="Back up an ESP board's whole flash to the SD card, checked against the chip, and restore it later. No computer needed.",
+    fap_author="Flipper Renewed",
+    fap_private_libs=[
+        Lib(
+            name="esp-serial-flasher",
+            fap_include_paths=["include"],
+            sources=[
+                "src/esp_loader.c",
+                "src/esp_targets.c",
+                "src/md5_hash.c",
+                "src/protocol_serial.c",
+                "src/protocol_uart.c",
+                "src/slip.c",
+                "src/esp_stubs.c",
+            ],
+            cincludes=["lib/esp-serial-flasher/private_include"],
+            cdefines=[
+                "SERIAL_FLASHER_INTERFACE_UART=1",
+                "MD5_ENABLED=1",
+                "SERIAL_FLASHER_WRITE_BLOCK_RETRIES=10",
+            ],
+            cflags=["-Wno-sign-compare"],
+        ),
+    ],
+    cdefines=[
+        "SERIAL_FLASHER_INTERFACE_UART=1",
+        "MD5_ENABLED=1",
+        "SERIAL_FLASHER_WRITE_BLOCK_RETRIES=10",
+    ],
+)
