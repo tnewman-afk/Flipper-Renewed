@@ -11,22 +11,23 @@ typedef enum {
 
 static const char* const esp_backup_help_text =
     "\e#Connect\e#\n"
-    "ESP TX/RX to Flipper pins 13/14\n"
-    "(or 15/16 if the ESP UART is set to\n"
-    "LPUART in Renewed settings).\n"
-    "Turn on 5V in GPIO if the board\n"
-    "needs it.\n"
+    "3.3V UART, shared GND.\n"
+    "ESP RX to 13, TX to 14.\n"
+    "LPUART: RX to 15, TX to 16.\n"
+    "Use 5V supply only on boards\n"
+    "designed for 5V power.\n"
     "\e#Download mode\e#\n"
-    "Hold BOOT, tap RESET, let go of\n"
-    "BOOT. Then pick an action.\n"
+    "Hold BOOT, tap RESET, let go\n"
+    "of BOOT before each job.\n"
     "\e#Backups\e#\n"
-    "The whole flash, checked against\n"
-    "the chip, saved in\n"
+    "Keep the RN1 file name for\n"
+    "integrity checks. Saved in\n"
     "apps_data/esp_backup.\n"
-    "Restoring rewrites everything on\n"
-    "the ESP, settings included.";
+    "Restore replaces all ESP data.\n"
+    "Do not interrupt a restore.";
 
 static void esp_backup_start_job(EspBackupApp* app, EspBackupJob job, const char* title) {
+    esp_backup_worker_stop(app);
     app->job = job;
     esp_backup_view_reset(app->progress, title);
     view_dispatcher_switch_to_view(app->view_dispatcher, EspBackupViewProgress);
@@ -43,11 +44,14 @@ static bool esp_backup_choose_restore(EspBackupApp* app) {
         return false;
     }
 
+    const char* name = strrchr(furi_string_get_cstr(app->restore_path), '/');
+    const bool tagged = name && !strncasecmp(name + 1, "RN1_", 4);
     DialogMessage* message = dialog_message_alloc();
     dialog_message_set_header(message, "Restore this backup?", 64, 0, AlignCenter, AlignTop);
     dialog_message_set_text(
         message,
-        "It replaces everything\non the ESP, including\nits settings.",
+        tagged ? "Replaces all ESP data.\nKeep power connected." :
+                 "No saved checksum or\nchip ID. Replaces ALL\nESP data. Trusted file?",
         64,
         34,
         AlignCenter,
@@ -85,7 +89,6 @@ static bool esp_backup_progress_back(void* context) {
     EspBackupApp* app = context;
     if(app->busy) {
         app->cancel = true;
-        esp_backup_view_set_status(app->progress, "Stopping...", NULL);
         return true;
     }
     return false;
@@ -122,12 +125,14 @@ static EspBackupApp* esp_backup_app_alloc(void) {
 
     app->menu = submenu_alloc();
     submenu_set_header(app->menu, "ESP Backup & Restore");
-    submenu_add_item(app->menu, "Detect Board", EspBackupMenuDetect, esp_backup_menu_callback, app);
+    submenu_add_item(
+        app->menu, "Detect Board", EspBackupMenuDetect, esp_backup_menu_callback, app);
     submenu_add_item(
         app->menu, "Back Up Firmware", EspBackupMenuBackup, esp_backup_menu_callback, app);
     submenu_add_item(
         app->menu, "Restore Backup", EspBackupMenuRestore, esp_backup_menu_callback, app);
-    submenu_add_item(app->menu, "How to Connect", EspBackupMenuHelp, esp_backup_menu_callback, app);
+    submenu_add_item(
+        app->menu, "How to Connect", EspBackupMenuHelp, esp_backup_menu_callback, app);
     view_set_previous_callback(submenu_get_view(app->menu), esp_backup_exit);
     view_dispatcher_add_view(app->view_dispatcher, EspBackupViewMenu, submenu_get_view(app->menu));
 

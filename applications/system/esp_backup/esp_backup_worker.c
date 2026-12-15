@@ -14,7 +14,6 @@
 #define ESP_BACKUP_BAUD         (115200)
 #define ESP_BACKUP_FAST_BAUD    (921600)
 #define ESP_BACKUP_RX_BUF       (2048)
-#define ESP_BACKUP_READ_CHUNK   (4096)
 #define ESP_BACKUP_WRITE_BLOCK  (1024) // the ROM loader's flash write block
 #define ESP_BACKUP_READ_RETRIES (3)
 #define ESP_BACKUP_TRIALS       (20)
@@ -32,9 +31,10 @@ static FuriHalSerialHandle* esp_backup_serial = NULL;
 static FuriStreamBuffer* esp_backup_rx = NULL;
 static uint32_t esp_backup_timer_end = 0;
 
-static void esp_backup_uart_rx(FuriHalSerialHandle* handle, FuriHalSerialRxEvent event, void* context) {
+static void
+    esp_backup_uart_rx(FuriHalSerialHandle* handle, FuriHalSerialRxEvent event, void* context) {
     UNUSED(context);
-    if(event == FuriHalSerialRxEventData) {
+    if(event & FuriHalSerialRxEventData) {
         const uint8_t data = furi_hal_serial_async_rx(handle);
         furi_stream_buffer_send(esp_backup_rx, &data, 1, 0);
     }
@@ -157,7 +157,7 @@ static bool esp_backup_connect(EspBackupApp* app, EspBackupChip* chip) {
     }
 
     // Every ROM but the ESP8266's can switch baud rate: 8x faster for a whole-flash job
-    if(chip->chip != ESP8266_CHIP &&
+    if(app->job != EspBackupJobDetect && chip->chip != ESP8266_CHIP &&
        esp_loader_change_transmission_rate(ESP_BACKUP_FAST_BAUD) == ESP_LOADER_SUCCESS) {
         furi_hal_serial_tx_wait_complete(esp_backup_serial);
         furi_hal_serial_set_br(esp_backup_serial, ESP_BACKUP_FAST_BAUD);
@@ -169,7 +169,12 @@ static bool esp_backup_connect(EspBackupApp* app, EspBackupChip* chip) {
 
 static void esp_backup_format_size(char* out, size_t out_size, uint32_t bytes) {
     if(bytes >= 1024 * 1024) {
-        snprintf(out, out_size, "%lu.%lu MB", bytes / (1024 * 1024), (bytes % (1024 * 1024)) * 10 / (1024 * 1024));
+        snprintf(
+            out,
+            out_size,
+            "%lu.%lu MB",
+            bytes / (1024 * 1024),
+            (bytes % (1024 * 1024)) * 10 / (1024 * 1024));
     } else {
         snprintf(out, out_size, "%lu KB", bytes / 1024);
     }
@@ -206,6 +211,64 @@ static bool esp_backup_job_detect(EspBackupApp* app) {
     return true;
 }
 
+// The ROM command compares 32 lower-case ASCII characters and logs the string on error.
+static void esp_backup_md5_finish(struct MD5Context* md5, char hex[33]) {
+    static const char digits[] = "0123456789abcdef";
+    uint8_t raw[16];
+    MD5Final(raw, md5);
+    for(size_t i = 0; i < sizeof(raw); ++i) {
+        hex[2 * i] = digits[raw[i] >> 4];
+        hex[2 * i + 1] = digits[raw[i] & 15];
+    }
+    hex[32] = 0;
+}
+
+static bool esp_backup_check_file(
+    EspBackupApp* app,
+    File* file,
+    uint8_t* buffer,
+    uint32_t size,
+    char hex[33]) {
+    struct MD5Context md5;
+    MD5Init(&md5);
+    if(storage_file_size(file) != size || !storage_file_seek(file, 0, true)) return false;
+    for(uint32_t left = size; left > 0;) {
+        const uint32_t count = MIN(left, (uint32_t)ESP_BACKUP_WRITE_BLOCK);
+        if(app->cancel || storage_file_read(file, buffer, count) != count) return false;
+        MD5Update(&md5, buffer, count);
+        left -= count;
+    }
+    esp_backup_md5_finish(&md5, hex);
+    return storage_file_seek(file, 0, true);
+}
+
+// Preserve raw .bin compatibility. The RN1 filename carries the target family and content
+// checksum so an interrupted copy or wrong-board selection can be refused before erase.
+static bool esp_backup_matches(const char* name, const char* chip, const char hex[33]) {
+    if(strncasecmp(name, "RN1_", 4)) return true; // legacy, explicitly warned by the picker
+    const char* start = name + 4;
+    const char* sep = strchr(start, '_');
+    const char* suffix = strrchr(start, '_');
+    return sep && sep != suffix && (size_t)(sep - start) == strlen(chip) &&
+           !strncasecmp(start, chip, strlen(chip)) && !strncasecmp(suffix + 1, hex, 32) &&
+           !strcasecmp(suffix + 33, ESP_BACKUP_EXTENSION);
+}
+
+static void
+    esp_backup_progress(EspBackupApp* app, const char* stage, uint32_t bytes, uint32_t size) {
+    // At most one pair of redraws per percent, even on a large chip.
+    const uint32_t step = size / 100U;
+    if(step && bytes < size && bytes % step >= ESP_BACKUP_WRITE_BLOCK) return;
+    char done[16];
+    char total[16];
+    char line[40];
+    esp_backup_format_size(done, sizeof(done), bytes);
+    esp_backup_format_size(total, sizeof(total), size);
+    snprintf(line, sizeof(line), "%s of %s", done, total);
+    esp_backup_status(app, stage, line);
+    esp_backup_view_set_progress(app->progress, (float)bytes / size);
+}
+
 static bool esp_backup_job_backup(EspBackupApp* app) {
     EspBackupChip chip;
     if(!esp_backup_connect(app, &chip)) return false;
@@ -219,7 +282,7 @@ static bool esp_backup_job_backup(EspBackupApp* app) {
     DateTime now;
     furi_hal_rtc_get_datetime(&now);
     FuriString* path = furi_string_alloc_printf(
-        ESP_BACKUP_FOLDER "/%s_%02X%02X%02X_%04u%02u%02u-%02u%02u%02u" ESP_BACKUP_EXTENSION,
+        ESP_BACKUP_FOLDER "/RN1_%s_%02X%02X%02X_%04u%02u%02u-%02u%02u%02u",
         esp_backup_chip_name(chip.chip),
         chip.mac_valid ? chip.mac[3] : 0,
         chip.mac_valid ? chip.mac[4] : 0,
@@ -231,24 +294,27 @@ static bool esp_backup_job_backup(EspBackupApp* app) {
         now.minute,
         now.second);
 
+    FuriString* temp = furi_string_alloc_printf("%s.part", furi_string_get_cstr(path));
     File* file = storage_file_alloc(app->storage);
-    uint8_t* buffer = malloc(ESP_BACKUP_READ_CHUNK);
+    uint8_t* buffer = malloc(ESP_BACKUP_WRITE_BLOCK);
     struct MD5Context md5;
     MD5Init(&md5);
-    bool ok = storage_file_open(file, furi_string_get_cstr(path), FSAM_WRITE, FSOM_CREATE_NEW);
+    const bool created =
+        storage_file_open(file, furi_string_get_cstr(temp), FSAM_WRITE, FSOM_CREATE_NEW);
+    bool ok = created;
     if(!ok) {
-        esp_backup_status(app, "Can't create the file", "Is the SD card in?");
+        esp_backup_status(app, "Can't create backup", "Check SD card and clock");
+    } else {
+        esp_backup_status(app, "Reading flash...", "");
     }
 
-    char total[16];
-    esp_backup_format_size(total, sizeof(total), chip.flash_size);
-    for(uint32_t address = 0; ok && address < chip.flash_size; address += ESP_BACKUP_READ_CHUNK) {
+    for(uint32_t address = 0; ok && address < chip.flash_size; address += ESP_BACKUP_WRITE_BLOCK) {
         if(app->cancel) {
             esp_backup_status(app, "Cancelled", "");
             ok = false;
             break;
         }
-        const uint32_t length = MIN((uint32_t)ESP_BACKUP_READ_CHUNK, chip.flash_size - address);
+        const uint32_t length = MIN((uint32_t)ESP_BACKUP_WRITE_BLOCK, chip.flash_size - address);
         esp_loader_error_t err = ESP_LOADER_ERROR_FAIL;
         for(size_t attempt = 0; attempt < ESP_BACKUP_READ_RETRIES; attempt++) {
             err = esp_loader_flash_read(buffer, address, length);
@@ -258,7 +324,7 @@ static bool esp_backup_job_backup(EspBackupApp* app) {
         }
         if(err != ESP_LOADER_SUCCESS) {
             char where[40];
-            snprintf(where, sizeof(where), "at 0x%06lX (error %d)", address, err);
+            snprintf(where, sizeof(where), "at 0x%06lX (error %d)", (unsigned long)address, err);
             esp_backup_status(app, "Read failed", where);
             ok = false;
             break;
@@ -270,62 +336,102 @@ static bool esp_backup_job_backup(EspBackupApp* app) {
         }
         MD5Update(&md5, buffer, length);
 
-        char done[16];
-        char line[40];
-        esp_backup_format_size(done, sizeof(done), address + length);
-        snprintf(line, sizeof(line), "%s of %s", done, total);
-        esp_backup_status(app, "Reading flash...", line);
-        esp_backup_view_set_progress(app->progress, (float)(address + length) / chip.flash_size);
+        esp_backup_progress(app, "Reading flash...", address + length, chip.flash_size);
     }
-    storage_file_close(file);
+
+    if(ok && !storage_file_sync(file)) {
+        esp_backup_status(app, "SD card sync failed", "");
+        ok = false;
+    }
+    if(!storage_file_close(file) && ok) {
+        esp_backup_status(app, "SD card close failed", "");
+        ok = false;
+    }
+    char digest[33];
+    if(ok && !app->cancel) {
+        esp_backup_md5_finish(&md5, digest);
+        esp_backup_status(app, "Checking SD copy...", "");
+        char disk_digest[33];
+        ok = storage_file_open(file, furi_string_get_cstr(temp), FSAM_READ, FSOM_OPEN_EXISTING) &&
+             esp_backup_check_file(app, file, buffer, chip.flash_size, disk_digest) &&
+             !strcmp(digest, disk_digest);
+        if(!storage_file_close(file)) ok = false;
+        if(!ok) esp_backup_status(app, "SD copy failed check", "Check the SD card");
+    }
     storage_file_free(file);
     free(buffer);
 
+    if(ok && !app->cancel && chip.chip != ESP8266_CHIP) {
+        esp_backup_status(app, "Verifying on chip...", "");
+        ok = esp_loader_flash_verify_known_md5(0, chip.flash_size, (const uint8_t*)digest) ==
+             ESP_LOADER_SUCCESS;
+        if(!ok) esp_backup_status(app, "Chip check failed", "No backup published");
+    }
+    if(app->cancel) {
+        esp_backup_status(app, "Cancelled", "");
+        ok = false;
+    }
     if(ok) {
-        uint8_t digest[16];
-        MD5Final(digest, &md5);
-        const char* name = strrchr(furi_string_get_cstr(path), '/') + 1;
-        if(chip.chip == ESP8266_CHIP) {
-            // Its ROM has no MD5 command
-            esp_backup_status(app, "Saved (not verified)", name);
+        furi_string_cat_printf(path, "_%s" ESP_BACKUP_EXTENSION, digest);
+        ok = storage_common_rename_safe(
+                 app->storage, furi_string_get_cstr(temp), furi_string_get_cstr(path)) == FSE_OK;
+        if(ok) {
+            esp_backup_status(
+                app,
+                chip.chip == ESP8266_CHIP ? "SD checked only" : "Saved and verified",
+                "apps_data/esp_backup");
         } else {
-            esp_backup_status(app, "Verifying on the chip...", "");
-            const esp_loader_error_t err = esp_loader_flash_verify_known_md5(0, chip.flash_size, digest);
-            if(err == ESP_LOADER_SUCCESS) {
-                esp_backup_status(app, "Saved and verified", name);
-            } else {
-                FURI_LOG_W(TAG, "MD5 check failed: %d", err);
-                esp_backup_status(app, "Copy doesn't match chip", "Backup deleted, try again");
-                ok = false;
-            }
+            esp_backup_status(app, "Can't save backup", "Check SD card and clock");
         }
     }
-    if(!ok) {
-        // Never leave a partial or wrong backup that might get restored later
-        storage_simply_remove(app->storage, furi_string_get_cstr(path));
-    }
+    // Only remove a staging file created by this job, never an existing backup.
+    if(created && !ok) storage_simply_remove(app->storage, furi_string_get_cstr(temp));
+    furi_string_free(temp);
     furi_string_free(path);
     return ok;
 }
 
 static bool esp_backup_job_restore(EspBackupApp* app) {
     File* file = storage_file_alloc(app->storage);
-    if(!storage_file_open(file, furi_string_get_cstr(app->restore_path), FSAM_READ, FSOM_OPEN_EXISTING)) {
+    const char* path = furi_string_get_cstr(app->restore_path);
+    if(!storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
+        storage_file_close(file);
         storage_file_free(file);
-        esp_backup_status(app, "Can't open the backup", "");
+        esp_backup_status(app, "Can't open backup", "");
         return false;
     }
-    const uint32_t size = storage_file_size(file);
 
-    EspBackupChip chip;
-    bool ok = size > 0;
+    const uint64_t file_size = storage_file_size(file);
+    EspBackupChip chip = {0};
+    bool ok = file_size && file_size <= UINT32_MAX;
     if(!ok) {
-        esp_backup_status(app, "The backup is empty", "");
+        esp_backup_status(app, "Invalid backup size", "ESP unchanged");
     } else {
         ok = esp_backup_connect(app, &chip);
     }
-    if(ok && chip.flash_size && size > chip.flash_size) {
-        esp_backup_status(app, "Backup is bigger than", "this chip's flash");
+    if(ok && (!chip.flash_size || file_size != chip.flash_size)) {
+        esp_backup_status(app, "Flash size mismatch", "ESP unchanged");
+        ok = false;
+    }
+
+    // Reserve the whole write buffer and read the complete image before any erase.
+    const uint32_t size = chip.flash_size;
+    uint8_t* buffer = malloc(ESP_BACKUP_WRITE_BLOCK);
+    char digest[33];
+    if(ok && !app->cancel) {
+        esp_backup_status(app, "Checking backup...", "Before erase");
+        const char* name = strrchr(path, '/');
+        if(!esp_backup_check_file(app, file, buffer, size, digest)) {
+            esp_backup_status(app, "SD card read failed", "ESP unchanged");
+            ok = false;
+        } else if(!esp_backup_matches(
+                      name ? name + 1 : path, esp_backup_chip_name(chip.chip), digest)) {
+            esp_backup_status(app, "Wrong chip or bad file", "ESP unchanged");
+            ok = false;
+        }
+    }
+    if(app->cancel) {
+        esp_backup_status(app, "Cancelled", "ESP unchanged");
         ok = false;
     }
 
@@ -340,18 +446,14 @@ static bool esp_backup_job_restore(EspBackupApp* app) {
         }
     }
 
-    // esp_loader_flash_write pads a short last block in place, so the buffer is a full block
-    uint8_t* buffer = malloc(ESP_BACKUP_WRITE_BLOCK);
-    char total[16];
-    esp_backup_format_size(total, sizeof(total), size);
     for(uint32_t written = 0; ok && written < size;) {
         if(app->cancel) {
             esp_backup_status(app, "Stopped part-way", "Restore again to fix the ESP");
             ok = false;
             break;
         }
-        const size_t length = storage_file_read(file, buffer, MIN((uint32_t)ESP_BACKUP_WRITE_BLOCK, size - written));
-        if(length == 0) {
+        const size_t length = MIN((uint32_t)ESP_BACKUP_WRITE_BLOCK, size - written);
+        if(storage_file_read(file, buffer, length) != length) {
             esp_backup_status(app, "SD card read failed", "");
             ok = false;
             break;
@@ -359,19 +461,14 @@ static bool esp_backup_job_restore(EspBackupApp* app) {
         const esp_loader_error_t err = esp_loader_flash_write(buffer, length);
         if(err != ESP_LOADER_SUCCESS) {
             char where[40];
-            snprintf(where, sizeof(where), "at 0x%06lX (error %d)", written, err);
+            snprintf(where, sizeof(where), "at 0x%06lX (error %d)", (unsigned long)written, err);
             esp_backup_status(app, "Write failed", where);
             ok = false;
             break;
         }
         written += length;
 
-        char done[16];
-        char line[40];
-        esp_backup_format_size(done, sizeof(done), written);
-        snprintf(line, sizeof(line), "%s of %s", done, total);
-        esp_backup_status(app, "Writing flash...", line);
-        esp_backup_view_set_progress(app->progress, (float)written / size);
+        esp_backup_progress(app, "Writing flash...", written, size);
     }
     free(buffer);
     storage_file_close(file);
@@ -379,7 +476,8 @@ static bool esp_backup_job_restore(EspBackupApp* app) {
 
     if(ok && chip.chip != ESP8266_CHIP) {
         esp_backup_status(app, "Verifying on the chip...", "");
-        const esp_loader_error_t err = esp_loader_flash_verify();
+        const esp_loader_error_t err =
+            esp_loader_flash_verify_known_md5(0, size, (const uint8_t*)digest);
         if(err != ESP_LOADER_SUCCESS) {
             FURI_LOG_W(TAG, "Verify failed: %d", err);
             esp_backup_status(app, "Written, but the check", "failed: restore again");
@@ -390,7 +488,10 @@ static bool esp_backup_job_restore(EspBackupApp* app) {
         // Leave download mode and run the restored firmware. The chip may reset before it
         // answers, so the result doesn't matter
         esp_loader_flash_finish(true);
-        esp_backup_status(app, "Restored", "Press RESET if it doesn't start");
+        esp_backup_status(
+            app,
+            chip.chip == ESP8266_CHIP ? "Wrote, no chip check" : "Restored and checked",
+            "Press RESET if needed");
     }
     return ok;
 }
@@ -400,7 +501,10 @@ static int32_t esp_backup_worker(void* context) {
     bool ok = false;
 
     notification_message(app->notification, &sequence_blink_start_blue);
-    if(!esp_backup_uart_open()) {
+    if(memmgr_get_free_heap() < 8192 ||
+       memmgr_heap_get_max_free_block() < ESP_BACKUP_RX_BUF + 128) {
+        esp_backup_status(app, "Low memory", "ESP unchanged");
+    } else if(!esp_backup_uart_open()) {
         esp_backup_status(app, "Serial port is in use", "Close other GPIO apps");
     } else {
         switch(app->job) {
@@ -419,14 +523,18 @@ static int32_t esp_backup_worker(void* context) {
     notification_message(app->notification, &sequence_blink_stop);
     notification_message(app->notification, ok ? &sequence_success : &sequence_error);
 
-    esp_backup_view_set_done(app->progress);
     app->busy = false;
+    esp_backup_view_set_done(app->progress);
     return 0;
 }
 
 void esp_backup_worker_start(EspBackupApp* app) {
-    esp_backup_worker_stop(app);
     app->cancel = false;
+    if(memmgr_get_free_heap() < 12288 || memmgr_heap_get_max_free_block() < 3200) {
+        esp_backup_status(app, "Low memory", "ESP unchanged");
+        esp_backup_view_set_done(app->progress);
+        return;
+    }
     app->busy = true;
     app->worker = furi_thread_alloc_ex("EspBackupWorker", 3 * 1024, esp_backup_worker, app);
     furi_thread_start(app->worker);

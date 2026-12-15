@@ -9,7 +9,7 @@ App(
     fap_icon="esp_backup_10px.png",
     fap_icon_assets="images",
     fap_category="GPIO/ESP",
-    fap_version=(1, 0),
+    fap_version=(1, 1),
     fap_description="Back up an ESP board's whole flash to the SD card, checked against the chip, and restore it later. No computer needed.",
     fap_author="Flipper Renewed",
     fap_private_libs=[
