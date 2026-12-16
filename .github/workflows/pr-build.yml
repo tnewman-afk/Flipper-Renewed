@@ -16,7 +16,7 @@
 #     measured on a relink of the PR carrying dev's version strings.
 #   * The clean build also gates API drift: fbt fails if the exported API surface
 #     changes without targets/*/api_symbols.csv being updated + version-bumped.
-#   * A separate job builds FIRMWARE_APP_SET=unit_tests. It does not RUN the tests -
+#   * A separate job builds FIRMWARE_APP_SET=unit_tests_min. It does not RUN the tests -
 #     that needs real hardware driven over serial - but it proves the suite still
 #     compiles and links, and publishes a flashable package so running them by hand
 #     needs no local toolchain.
@@ -277,8 +277,8 @@ jobs:
           if-no-files-found: error
 
   # The on-device test suite lives in its own firmware image, which nothing else builds, so
-  # it broke in 1a402a800 and nobody noticed until #1185. DEBUG=0 is mandatory: a debug
-  # image of this app set does not fit below the radio region and packaging refuses it.
+  # it broke in 1a402a800 and nobody noticed until #1185. Use the release build of the
+  # unit_tests_min preset to fit the test image below the radio region.
   unit-tests-build:
     name: unit test firmware
     runs-on: ubuntu-latest
@@ -319,7 +319,7 @@ jobs:
         # updater_package, not a bare build: the .fal suites and their fixtures only travel as
         # SD card resources, and nothing runs without them
         run: |
-          ./fbt COMPACT=1 DEBUG=0 FBT_NO_SYNC="${FBT_NO_SYNC}" FIRMWARE_APP_SET=unit_tests updater_package
+          ./fbt COMPACT=1 DEBUG=0 FBT_NO_SYNC="${FBT_NO_SYNC}" FIRMWARE_APP_SET=unit_tests_min updater_package
 
       - name: Upload unit test firmware artifact
         uses: actions/upload-artifact@v7
@@ -341,7 +341,7 @@ jobs:
           if [ "$OUTCOME" = "success" ]; then
             echo "✅ **Unit test firmware built** — artifact \`unleashed-unit-tests-$DIST\`. Flash it and run \`unit_tests\` over the CLI; CI cannot run the tests itself." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "❌ **Unit test firmware build failed** — \`FIRMWARE_APP_SET=unit_tests\` no longer builds. See the log above." >> "$GITHUB_STEP_SUMMARY"
+            echo "❌ **Unit test firmware build failed** — \`FIRMWARE_APP_SET=unit_tests_min\` failed to package. See the log above." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   # The build job runs fw_size_report.py under `|| echo`, so a regression there only
