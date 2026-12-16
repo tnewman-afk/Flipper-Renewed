@@ -1,0 +1,6 @@
+REM DUCKY3
+REM Nap Time - Android
+REM Turns the screen off, as if the power button was pressed.
+REM Undo: press the power button and unlock.
+REM Over Bluetooth the phone may stop listening once its screen is off.
+MEDIA SLEEP

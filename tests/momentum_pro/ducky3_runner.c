@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 typedef struct {
     char** lines;
@@ -28,7 +29,14 @@ static bool builtin(void* context, const char* name, uint16_t* value) {
 }
 static uint32_t random_number(void* context) {
     (void)context;
-    return 1337;
+    // Tests expect a fixed value; replays of a script on a host ask for real variety
+    static bool seeded = false;
+    if(!getenv("DUCKY3_RANDOM")) return 1337;
+    if(!seeded) {
+        srand((unsigned)time(NULL));
+        seeded = true;
+    }
+    return (uint32_t)rand();
 }
 int main(int argc, char** argv) {
     Source source = {.lines = calloc(DUCKY3_MAX_LINES, sizeof(char*))};

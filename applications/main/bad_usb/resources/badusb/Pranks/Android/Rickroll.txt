@@ -1,0 +1,43 @@
+REM DUCKY3
+REM Rickroll - Android
+REM Opens the classic music video in a new browser tab, starts it,
+REM goes fullscreen and turns the media volume all the way up.
+REM Undo: Back to leave fullscreen, close the tab, volume down.
+REM
+REM YouTube's mobile site always starts videos muted and has no unmute
+REM key, so this loads the desktop page (app=desktop), where K plays with
+REM sound and F goes fullscreen. Works in Chrome, Brave, Edge, Samsung
+REM Internet. Stop is pressed first so K always means play: it pauses the
+REM video if the browser autoplayed it (and stops any other music).
+REM On a slow phone or network raise #WAIT and #LOAD.
+DEFINE #URL https://www.youtube.com/watch?v=dQw4w9WgXcQ&app=desktop
+DEFINE #WAIT 1500
+DEFINE #LOAD 7000
+DEFINE #PRESSES 160
+
+FUNCTION VOLUME_MAX()
+    VAR $left = #PRESSES
+    WHILE ($left > 0)
+        MEDIA VOLUME_UP
+        DELAY 15
+        $left = ($left - 1)
+    END_WHILE
+END_FUNCTION
+
+REM Default browser, new tab, address bar
+GUI b
+DELAY #WAIT
+CTRL t
+DELAY 800
+CTRL l
+DELAY 400
+STRINGLN #URL
+DELAY #LOAD
+REM Stop, play, then fullscreen
+MEDIA STOP
+DELAY 500
+STRING k
+DELAY 1500
+STRING f
+DELAY 500
+VOLUME_MAX()

@@ -1,0 +1,5 @@
+REM DUCKY3
+REM Lock PC - Windows
+REM Locks the computer (Windows+L). A gentle reminder to lock it yourself.
+REM Undo: sign back in.
+GUI l

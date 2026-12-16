@@ -57,6 +57,7 @@ The original GitHub workflows are preserved under `documentation/momentum-pro/up
 * **14 adapter boundary tests pass**, including every bundled upstream demo remaining in legacy mode, exact opt-in-marker detection and indexed reads of blank, final, LF/CRLF, maximum-size and overlong lines. These compile the production scanner/reader functions with an in-memory file HAL and also pass address/undefined sanitiser checks.
 * Production `bt_keys_storage.c` is compiled against deterministic host HAL/storage shims. Checks cover independent root keys and bonds, restoration, clearing a shorter-file tail, unpairing one identity without changing another, missing/corrupt/wrong-magic/truncated/oversized stores, legacy v0→v1 upgrade and bounds on SRAM updates. Normal and address/undefined-sanitised runs pass.
 * The BadKB FAP and full firmware/updater package build with the pinned Flipper toolchain. The full package includes the extra apps. Upstream external-app warnings remain; two upstream manifests use invalid leading-dot app IDs and are skipped by the existing builder.
+* **The 52 bundled prank scripts** in `badusb/Pranks` pass `test_bundled_scripts.py`: each runs through the production interpreter, and every emitted command, key, media key and mouse value is checked against BadKB's tables. The Android and Windows ones were also replayed on real hosts with `badkb_replay.py`. See [Prank library](badkb-prank-library.md).
 * Physical-device reconnection, GUI navigation, host LED feedback, end-to-end legacy-script typing and low-memory handling remain **unverified**. See the hardware acceptance checklist. No device was flashed.
 
 Useful commands:
@@ -65,6 +66,7 @@ Useful commands:
 python3 tests/momentum_pro/test_ducky3.py
 python3 tests/momentum_pro/test_adapter_boundary.py
 python3 tests/momentum_pro/test_bt_keys.py
+python3 tests/momentum_pro/test_bundled_scripts.py
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/momentum_pro/test_ducky3.py
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/momentum_pro/test_adapter_boundary.py
 ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/momentum_pro/test_bt_keys.py

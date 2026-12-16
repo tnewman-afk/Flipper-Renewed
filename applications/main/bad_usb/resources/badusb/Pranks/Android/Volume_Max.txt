@@ -1,0 +1,15 @@
+REM DUCKY3
+REM Volume Max - Android
+REM Turns the media volume all the way up. Nothing else changes.
+REM Undo: press volume down on the phone.
+REM Works over USB or Bluetooth. Some phones (Xiaomi, Samsung) have
+REM 100+ volume steps, so the default press count is generous.
+DEFINE #PRESSES 160
+DEFINE #GAP 15
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY #GAP
+    $left = ($left - 1)
+END_WHILE

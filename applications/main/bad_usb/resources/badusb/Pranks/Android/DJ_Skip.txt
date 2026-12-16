@@ -1,0 +1,14 @@
+REM DUCKY3
+REM DJ Skip - Android
+REM While music is playing, skips to the next track every few seconds,
+REM so no song ever gets past its intro.
+REM Undo: press Stop on the Flipper, or just pick a song again.
+DEFINE #SKIPS 8
+DEFINE #GAP 4000
+
+VAR $left = #SKIPS
+WHILE ($left > 0)
+    DELAY #GAP
+    MEDIA NEXT_TRACK
+    $left = ($left - 1)
+END_WHILE

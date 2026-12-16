@@ -1,0 +1,5 @@
+REM DUCKY3
+REM Mute Toggle - Windows
+REM Mutes the PC (or unmutes it if it was muted).
+REM Undo: run it again, or press volume up.
+MEDIA MUTE

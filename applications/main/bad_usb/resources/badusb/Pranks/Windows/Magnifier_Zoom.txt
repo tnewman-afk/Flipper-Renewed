@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Magnifier Zoom - Windows
+REM Starts the Windows Magnifier and zooms in a few steps, so everything
+REM is huge.
+REM Undo: Windows+Esc closes the Magnifier.
+DEFINE #STEPS 4
+
+VAR $left = #STEPS
+WHILE ($left > 0)
+    GUI =
+    DELAY 400
+    $left = ($left - 1)
+END_WHILE

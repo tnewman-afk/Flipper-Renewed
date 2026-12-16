@@ -1,0 +1,11 @@
+REM DUCKY3
+REM Popup Message - Windows
+REM Shows a Windows message box with your text. Nothing else happens.
+REM Undo: click OK.
+REM Edit #TITLE and #TEXT (no apostrophes).
+DEFINE #TITLE Flipper Zero
+DEFINE #TEXT Your PC has been Flipped! (Just kidding - lock your screen next time.)
+
+GUI r
+DELAY 700
+STRINGLN powershell -w h -c "(New-Object -Com WScript.Shell).Popup('#TEXT',0,'#TITLE',64)"

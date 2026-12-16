@@ -1,0 +1,5 @@
+REM DUCKY3
+REM Show Desktop - Windows
+REM Hides every window at once (Windows+D).
+REM Undo: press Windows+D again, or click the windows on the taskbar.
+GUI d

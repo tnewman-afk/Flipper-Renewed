@@ -8,6 +8,7 @@ Momentum Pro adds five persistent BadKB Bluetooth identities and an independent 
 
 * [Bluetooth profiles: setup, switching, migration and troubleshooting](documentation/momentum-pro/bluetooth-profiles.md)
 * [DuckyScript 3: tutorial, command reference and compatibility](documentation/momentum-pro/ducky-script-3.md)
+* [Prank library: 52 harmless Android, Windows and iPhone scripts in `badusb/Pranks`](documentation/momentum-pro/badkb-prank-library.md)
 * [Source inspection, implementation and verification](documentation/momentum-pro/development.md)
 * [Physical-device acceptance checks](documentation/momentum-pro/hardware-checks.md)
 
@@ -35,6 +36,7 @@ git submodule update --init --recursive --jobs 8
 python3 tests/momentum_pro/test_ducky3.py
 python3 tests/momentum_pro/test_adapter_boundary.py
 python3 tests/momentum_pro/test_bt_keys.py
+python3 tests/momentum_pro/test_bundled_scripts.py
 ./fbt updater_package
 ```
 

@@ -1,0 +1,14 @@
+REM DUCKY3
+REM Calculator Party - Windows
+REM Opens a stack of Calculator windows.
+REM Undo: close them (Alt+F4 on each).
+DEFINE #COUNT 5
+
+VAR $left = #COUNT
+WHILE ($left > 0)
+    GUI r
+    DELAY 600
+    STRINGLN calc
+    DELAY 900
+    $left = ($left - 1)
+END_WHILE

@@ -1,0 +1,37 @@
+REM DUCKY3
+REM App Carousel - iPhone / iPad
+REM Opens Safari, Calculator, Notes, Weather and Clock one after another
+REM through Spotlight, round and round, then returns to the home screen.
+REM Undo: nothing to undo.
+REM Not tested on an Apple device.
+DEFINE #ROUNDS 2
+DEFINE #GAP 1800
+
+VAR $round = #ROUNDS
+VAR $app = 0
+WHILE ($round > 0)
+    $app = 0
+    WHILE ($app < 5)
+        GUI h
+        DELAY 800
+        GUI SPACE
+        DELAY 700
+        IF ($app == 0) THEN
+            STRING Safari
+        ELSE IF ($app == 1) THEN
+            STRING Calculator
+        ELSE IF ($app == 2) THEN
+            STRING Notes
+        ELSE IF ($app == 3) THEN
+            STRING Weather
+        ELSE
+            STRING Clock
+        END_IF
+        DELAY 700
+        ENTER
+        DELAY #GAP
+        $app = ($app + 1)
+    END_WHILE
+    $round = ($round - 1)
+END_WHILE
+GUI h

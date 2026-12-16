@@ -1,0 +1,28 @@
+REM DUCKY3
+REM Rickroll - Windows
+REM Opens the classic music video in the default browser, goes fullscreen
+REM and turns the volume all the way up.
+REM Undo: Esc to leave fullscreen, close the tab, volume down.
+REM Browsers differ on autoplay, so after loading it presses Stop (pauses
+REM the video if it autoplayed, and stops any other music), then K to play
+REM with sound, then F for fullscreen.
+DEFINE #URL https://www.youtube.com/watch?v=dQw4w9WgXcQ
+DEFINE #LOAD 6000
+DEFINE #PRESSES 60
+
+GUI r
+DELAY 700
+STRINGLN #URL
+DELAY #LOAD
+MEDIA STOP
+DELAY 500
+STRING k
+DELAY 1500
+STRING f
+DELAY 500
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY 20
+    $left = ($left - 1)
+END_WHILE

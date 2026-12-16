@@ -1,0 +1,19 @@
+REM DUCKY3
+REM Calculator Hello - iPhone / iPad
+REM Opens Calculator through Spotlight, clears it and enters 0.7734.
+REM Turn the device upside down: it reads "hELLO".
+REM Undo: clear the calculator (C).
+REM Not tested on an Apple device.
+DEFINE #WAIT 1200
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Calculator
+DELAY 800
+ENTER
+DELAY #WAIT
+ESC
+DELAY 200
+STRING 0.7734

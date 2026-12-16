@@ -1,0 +1,10 @@
+REM DUCKY3
+REM Beep Melody - Windows
+REM Plays a little beep tune (a rising and falling scale) through the
+REM speakers from a hidden PowerShell window.
+REM The \$ signs are escaped because DuckyScript 3 would otherwise read
+REM them as its own variables.
+REM Undo: nothing to undo, the tune ends by itself.
+GUI r
+DELAY 700
+STRINGLN powershell -w h -c "foreach(\$f in 262,294,330,349,392,440,494,523,494,440,392,349,330,294,262){[console]::Beep(\$f,180)}"

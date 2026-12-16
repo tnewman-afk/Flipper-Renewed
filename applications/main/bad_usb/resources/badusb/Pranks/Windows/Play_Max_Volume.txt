@@ -1,0 +1,16 @@
+REM DUCKY3
+REM Play + Max Volume - Windows
+REM Presses play/pause for whatever media app is open (Spotify, a browser
+REM video, Media Player...) and turns the volume all the way up.
+REM If something was already playing, this pauses it instead.
+REM Undo: press play/pause, turn the volume down.
+DEFINE #PRESSES 60
+
+MEDIA PLAY_PAUSE
+DELAY 500
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY 20
+    $left = ($left - 1)
+END_WHILE

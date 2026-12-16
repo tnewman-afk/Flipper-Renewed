@@ -1,0 +1,15 @@
+REM DUCKY3
+REM Play + Max Volume - Android
+REM Resumes whatever was playing last (Spotify, YouTube, podcasts...) and
+REM turns the media volume all the way up.
+REM Undo: pause it and press volume down.
+DEFINE #PRESSES 160
+
+MEDIA PLAY
+DELAY 800
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY 15
+    $left = ($left - 1)
+END_WHILE

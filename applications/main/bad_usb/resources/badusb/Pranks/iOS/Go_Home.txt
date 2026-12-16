@@ -1,0 +1,8 @@
+REM DUCKY3
+REM Go Home - iPhone / iPad
+REM Leaves whatever app is open and goes to the home screen (Cmd+H).
+REM iOS has no keyboard shortcut that force-quits an app; this is the
+REM "kicked out" version.
+REM Undo: open the app again.
+REM Not tested on an Apple device.
+GUI h

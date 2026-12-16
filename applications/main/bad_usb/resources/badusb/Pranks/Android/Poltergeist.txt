@@ -1,0 +1,55 @@
+REM DUCKY3
+REM Poltergeist - Android
+REM The phone seems haunted: for a while it randomly jumps home, flicks
+REM back, opens the browser or calculator, dims and brightens the screen
+REM and nudges the volume. Every action is random, so no two runs match.
+REM It ends on the home screen with brightness back up.
+REM Undo: auto-brightness may be switched off; turn it back on.
+DEFINE #ACTIONS 20
+
+VAR $left = #ACTIONS
+VAR $pick = 0
+VAR $i = 0
+WHILE ($left > 0)
+    $_RANDOM_MIN = 600
+    $_RANDOM_MAX = 2200
+    DELAY $_RANDOM_INT
+    $_RANDOM_MIN = 0
+    $_RANDOM_MAX = 6
+    $pick = $_RANDOM_INT
+    IF ($pick == 0) THEN
+        MEDIA HOME
+    ELSE IF ($pick == 1) THEN
+        MEDIA BACK
+    ELSE IF ($pick == 2) THEN
+        GUI b
+    ELSE IF ($pick == 3) THEN
+        GUI u
+    ELSE IF ($pick == 4) THEN
+        $i = 6
+        WHILE ($i > 0)
+            MEDIA BRIGHT_DOWN
+            DELAY 60
+            $i = ($i - 1)
+        END_WHILE
+    ELSE IF ($pick == 5) THEN
+        $i = 6
+        WHILE ($i > 0)
+            MEDIA BRIGHT_UP
+            DELAY 60
+            $i = ($i - 1)
+        END_WHILE
+    ELSE
+        MEDIA VOLUME_UP
+        DELAY 300
+        MEDIA VOLUME_DOWN
+    END_IF
+    $left = ($left - 1)
+END_WHILE
+$i = 30
+WHILE ($i > 0)
+    MEDIA BRIGHT_UP
+    DELAY 30
+    $i = ($i - 1)
+END_WHILE
+MEDIA HOME

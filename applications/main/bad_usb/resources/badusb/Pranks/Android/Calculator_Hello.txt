@@ -1,0 +1,15 @@
+REM DUCKY3
+REM Calculator Hello - Android
+REM Opens the calculator and enters 0.7734. Turn the phone upside down
+REM and it reads "hELLO".
+REM Clears whatever was typed in the calculator first.
+REM Undo: clear the calculator (C).
+DEFINE #WAIT 1500
+
+GUI u
+DELAY #WAIT
+CTRL a
+DELAY 100
+BACKSPACE
+DELAY 100
+STRING 0.7734

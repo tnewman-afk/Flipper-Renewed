@@ -1,0 +1,14 @@
+REM DUCKY3
+REM Ghost Message - Android
+REM Slowly types a message into whatever text box is open (notes, a
+REM search bar...), with uneven timing so it looks like someone invisible
+REM is typing. It never presses Enter, so nothing is sent.
+REM Open a notes app or search box first. Edit #MESSAGE to change it.
+REM Undo: delete the typed text.
+DEFINE #MESSAGE Hello... I live in your phone now. Be nice to me :)
+
+$_JITTER_MAX = 180
+$_JITTER_ENABLED = TRUE
+STRING_DELAY 60
+DELAY 1000
+STRING #MESSAGE

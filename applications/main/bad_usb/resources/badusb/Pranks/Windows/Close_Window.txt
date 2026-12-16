@@ -1,0 +1,10 @@
+REM DUCKY3
+REM Close Window - Windows
+REM Closes the window in front (Alt+F4). Apps with unsaved work ask first,
+REM so nothing is lost.
+REM Careful: with no window in front, Alt+F4 opens the Shut Down dialog;
+REM this script presses Esc afterwards to dismiss it if so.
+REM Undo: open the program again.
+ALT F4
+DELAY 600
+ESC

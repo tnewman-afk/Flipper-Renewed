@@ -1,0 +1,9 @@
+REM DUCKY3
+REM Hacker Console - Windows
+REM Opens a green-on-black command window titled "SYSTEM BREACH" that
+REM scrolls the whole folder tree of C: past at speed. It only lists
+REM folders: nothing is changed.
+REM Undo: close the window (or Ctrl+C in it).
+GUI r
+DELAY 700
+STRINGLN cmd /k "color 0a & title SYSTEM BREACH & mode con cols=120 & tree C:\"

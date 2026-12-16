@@ -1,0 +1,19 @@
+REM DUCKY3
+REM Hacker Typer - Windows
+REM Opens hackertyper.net full screen and mashes random keys, so screens
+REM of movie-style "hacking" code pour out on their own.
+REM Undo: F11 to leave full screen, close the tab.
+DEFINE #LOAD 4000
+DEFINE #KEYS 600
+
+GUI r
+DELAY 700
+STRINGLN https://hackertyper.net
+DELAY #LOAD
+F11
+DELAY 800
+VAR $left = #KEYS
+WHILE ($left > 0)
+    RANDOM_LOWERCASE_LETTER
+    $left = ($left - 1)
+END_WHILE

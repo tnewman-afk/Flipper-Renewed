@@ -34,4 +34,10 @@ The development environment has no connected Flipper Zero. These checks are **no
 * Start a script a second time and verify variable/delay state resets; test STOP_PAYLOAD and RESTART_PAYLOAD separately.
 * Check a maximum-size new-mode script can open with available RAM and that low-memory failure shows a script error.
 
+## Prank library
+
+* From a Flipper over USB, then Bluetooth, run `Pranks/Android/Volume_Max.txt` and `Pranks/Android/Rickroll.txt` on an Android phone, and `Pranks/Windows/Rickroll.txt` and `Pranks/Windows/Ghost_Notepad.txt` on a Windows PC. Check that media keys and typed text arrive. These were only replayed through adb and SendInput, never from the Flipper itself.
+* Run `Pranks/Windows/High_Contrast.txt` from the Flipper. Windows ignores injected keys for this shortcut, so it has never been verified; run it again to switch back.
+* Run the `Pranks/iOS` scripts on an iPhone and an iPad, starting with `Volume_Max`, `Go_Home` and `Rickroll`. None has run on an Apple device.
+
 Record device model, radio-stack type, host OS, build commit, result and any failure in a separate test log. Do not mark these checks passed from compiler or host-unit-test results alone.

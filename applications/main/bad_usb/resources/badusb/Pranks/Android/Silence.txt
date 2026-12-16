@@ -1,0 +1,15 @@
+REM DUCKY3
+REM Silence - Android
+REM Pauses whatever is playing and turns the media volume all the way down.
+REM The opposite of Volume Max, handy to undo it.
+REM Undo: press volume up and play.
+DEFINE #PRESSES 160
+
+MEDIA PAUSE
+DELAY 300
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_DOWN
+    DELAY 15
+    $left = ($left - 1)
+END_WHILE

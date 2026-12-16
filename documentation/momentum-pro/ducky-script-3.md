@@ -14,6 +14,8 @@ Files remain plaintext `.txt` scripts in `SD/badusb`. Do not compile them into H
 
 This is an independently implemented compatible language core, not a complete Rubber Ducky emulator or official Hak5 implementation. DuckyScript and USB Rubber Ducky are Hak5 trademarks. The [official quick reference](https://documentation.hak5.org/hak5-usb-rubber-ducky/duckyscript-tm-quick-reference) is the syntax reference; the support table below is authoritative for this fork.
 
+For ready-made examples, see the [prank library](badkb-prank-library.md) in `SD/badusb/Pranks`.
+
 ## First script
 
 Open a blank text editor on your own connected device, select the matching USB or BLE connection in BadKB, then run:

@@ -1,0 +1,16 @@
+REM DUCKY3
+REM Caps Lock Disco - Windows (any OS with a Caps Lock light)
+REM Flicks Caps Lock on and off at random so the keyboard light dances.
+REM It always toggles an even number of times, so Caps Lock ends exactly
+REM as it started. Nothing is typed.
+REM Undo: nothing to undo.
+DEFINE #FLASHES 20
+
+VAR $left = (#FLASHES * 2)
+WHILE ($left > 0)
+    CAPSLOCK
+    $_RANDOM_MIN = 80
+    $_RANDOM_MAX = 400
+    DELAY $_RANDOM_INT
+    $left = ($left - 1)
+END_WHILE

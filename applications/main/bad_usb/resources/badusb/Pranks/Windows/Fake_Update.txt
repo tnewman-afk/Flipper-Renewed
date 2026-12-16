@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Fake Update - Windows
+REM Opens a full-screen fake "Working on updates" screen (fakeupdate.net)
+REM in the default browser. Nothing is installed or changed.
+REM Undo: press F11 or Esc, then close the tab.
+DEFINE #URL https://fakeupdate.net/win10ue/
+DEFINE #LOAD 4000
+
+GUI r
+DELAY 700
+STRINGLN #URL
+DELAY #LOAD
+F11

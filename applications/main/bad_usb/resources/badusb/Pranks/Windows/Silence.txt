@@ -1,0 +1,15 @@
+REM DUCKY3
+REM Silence - Windows
+REM Pauses whatever is playing and turns the volume all the way down.
+REM Handy to undo Volume Max or Rickroll.
+REM If nothing was playing, the play/pause press may start something:
+REM remove that line if you only want the volume.
+REM Undo: turn the volume up and press play.
+MEDIA PLAY_PAUSE
+DELAY 300
+VAR $left = 60
+WHILE ($left > 0)
+    MEDIA VOLUME_DOWN
+    DELAY 20
+    $left = ($left - 1)
+END_WHILE

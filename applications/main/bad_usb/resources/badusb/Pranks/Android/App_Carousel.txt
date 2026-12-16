@@ -1,0 +1,29 @@
+REM DUCKY3
+REM App Carousel - Android
+REM Opens the browser, calculator, maps, email and settings one after
+REM another, round and round, then returns to the home screen.
+REM Uses Android's standard keyboard app shortcuts (GUI + letter). An app
+REM the phone doesn't have is just skipped by Android.
+REM Undo: nothing to undo, it ends on the home screen.
+DEFINE #ROUNDS 2
+DEFINE #GAP 1500
+
+FUNCTION SPIN()
+    GUI b
+    DELAY #GAP
+    GUI u
+    DELAY #GAP
+    GUI m
+    DELAY #GAP
+    GUI e
+    DELAY #GAP
+    GUI i
+    DELAY #GAP
+END_FUNCTION
+
+VAR $left = #ROUNDS
+WHILE ($left > 0)
+    SPIN()
+    $left = ($left - 1)
+END_WHILE
+MEDIA HOME

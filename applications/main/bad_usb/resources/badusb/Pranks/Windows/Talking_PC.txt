@@ -1,0 +1,11 @@
+REM DUCKY3
+REM Talking PC - Windows
+REM Makes the computer say a sentence out loud with the built-in Windows
+REM voice. Runs in a hidden PowerShell window; nothing is installed.
+REM Edit #SAY to change the words (no apostrophes).
+REM Undo: nothing to undo, it speaks once.
+DEFINE #SAY Hello. I am your computer. Please stop pressing my keys.
+
+GUI r
+DELAY 700
+STRINGLN powershell -w h -c "Add-Type -A System.Speech;(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('#SAY')"

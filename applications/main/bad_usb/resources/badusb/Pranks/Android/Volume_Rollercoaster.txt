@@ -1,0 +1,35 @@
+REM DUCKY3
+REM Volume Rollercoaster - Android
+REM Best with music playing. Sweeps the volume up and down in waves,
+REM then leaves it at the top.
+REM Undo: press volume down.
+REM #STEPS is presses per sweep; phones with fine volume (Xiaomi has 150
+REM steps) need more for a big swing.
+DEFINE #WAVES 4
+DEFINE #STEPS 60
+DEFINE #GAP 20
+
+VAR $wave = #WAVES
+VAR $i = 0
+WHILE ($wave > 0)
+    $i = #STEPS
+    WHILE ($i > 0)
+        MEDIA VOLUME_UP
+        DELAY #GAP
+        $i = ($i - 1)
+    END_WHILE
+    $i = #STEPS
+    WHILE ($i > 0)
+        MEDIA VOLUME_DOWN
+        DELAY #GAP
+        $i = ($i - 1)
+    END_WHILE
+    $wave = ($wave - 1)
+END_WHILE
+REM Finale
+$i = 160
+WHILE ($i > 0)
+    MEDIA VOLUME_UP
+    DELAY 15
+    $i = ($i - 1)
+END_WHILE

@@ -1,0 +1,23 @@
+REM DUCKY3
+REM Hacker Typer - Android
+REM Opens hackertyper.net in a new browser tab and mashes random keys, so
+REM screens of movie-style "hacking" code pour out on their own.
+REM Undo: close the tab. Nothing on the phone changes.
+REM #KEYS is how many random key presses to send.
+DEFINE #WAIT 1500
+DEFINE #LOAD 5000
+DEFINE #KEYS 400
+
+GUI b
+DELAY #WAIT
+CTRL t
+DELAY 800
+CTRL l
+DELAY 400
+STRINGLN https://hackertyper.net
+DELAY #LOAD
+VAR $left = #KEYS
+WHILE ($left > 0)
+    RANDOM_LOWERCASE_LETTER
+    $left = ($left - 1)
+END_WHILE

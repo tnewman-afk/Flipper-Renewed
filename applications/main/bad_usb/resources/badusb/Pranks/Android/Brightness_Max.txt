@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Brightness Max - Android
+REM Turns screen brightness all the way up. This also switches
+REM auto-brightness off.
+REM Undo: lower brightness in quick settings, turn auto-brightness back on.
+DEFINE #PRESSES 30
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA BRIGHT_UP
+    DELAY 40
+    $left = ($left - 1)
+END_WHILE

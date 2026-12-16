@@ -1,0 +1,6 @@
+REM DUCKY3
+REM Narrator Surprise - Windows
+REM Turns on Narrator, the Windows screen reader, so the PC starts reading
+REM everything out loud.
+REM Undo: press Ctrl+Windows+Enter again.
+CTRL GUI ENTER

@@ -1,0 +1,32 @@
+REM DUCKY3
+REM Drunk Mouse - Windows (also works on macOS and Linux)
+REM Makes the mouse pointer wander around on its own for a while. It never
+REM clicks.
+REM Undo: wait, or press Stop on the Flipper.
+DEFINE #MOVES 150
+
+VAR $left = #MOVES
+VAR $x = 0
+VAR $y = 0
+VAR $dir = 0
+WHILE ($left > 0)
+    $_RANDOM_MIN = 0
+    $_RANDOM_MAX = 60
+    $x = $_RANDOM_INT
+    $y = $_RANDOM_INT
+    REM Values 0..60 become -30..30 by picking a direction
+    $_RANDOM_MIN = 0
+    $_RANDOM_MAX = 3
+    $dir = $_RANDOM_INT
+    IF ($dir == 0) THEN
+        MOUSE_MOVE $x $y
+    ELSE IF ($dir == 1) THEN
+        MOUSE_MOVE -$x $y
+    ELSE IF ($dir == 2) THEN
+        MOUSE_MOVE $x -$y
+    ELSE
+        MOUSE_MOVE -$x -$y
+    END_IF
+    DELAY 40
+    $left = ($left - 1)
+END_WHILE

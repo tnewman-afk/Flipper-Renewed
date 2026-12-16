@@ -1,0 +1,25 @@
+REM DUCKY3
+REM Window Shuffle - Windows
+REM Switches between open windows at random moments, like Alt+Tab with a
+REM mind of its own. Nothing is typed into any window.
+REM Undo: click the window you wanted.
+DEFINE #SWITCHES 12
+
+VAR $left = #SWITCHES
+VAR $tabs = 0
+WHILE ($left > 0)
+    $_RANDOM_MIN = 700
+    $_RANDOM_MAX = 2500
+    DELAY $_RANDOM_INT
+    $_RANDOM_MIN = 1
+    $_RANDOM_MAX = 3
+    $tabs = $_RANDOM_INT
+    HOLD ALT
+    WHILE ($tabs > 0)
+        TAB
+        DELAY 120
+        $tabs = ($tabs - 1)
+    END_WHILE
+    RELEASE ALT
+    $left = ($left - 1)
+END_WHILE

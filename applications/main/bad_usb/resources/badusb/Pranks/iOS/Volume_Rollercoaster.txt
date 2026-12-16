@@ -1,0 +1,31 @@
+REM DUCKY3
+REM Volume Rollercoaster - iPhone / iPad
+REM Best with music playing. Sweeps the volume up and down in waves,
+REM then leaves it at the top.
+REM Undo: turn the volume down.
+REM Not tested on an Apple device.
+DEFINE #WAVES 4
+
+VAR $wave = #WAVES
+VAR $i = 0
+WHILE ($wave > 0)
+    $i = 16
+    WHILE ($i > 0)
+        MEDIA VOLUME_UP
+        DELAY 70
+        $i = ($i - 1)
+    END_WHILE
+    $i = 16
+    WHILE ($i > 0)
+        MEDIA VOLUME_DOWN
+        DELAY 70
+        $i = ($i - 1)
+    END_WHILE
+    $wave = ($wave - 1)
+END_WHILE
+$i = 20
+WHILE ($i > 0)
+    MEDIA VOLUME_UP
+    DELAY 60
+    $i = ($i - 1)
+END_WHILE

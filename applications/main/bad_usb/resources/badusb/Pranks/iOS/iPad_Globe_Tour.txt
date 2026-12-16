@@ -1,0 +1,20 @@
+REM DUCKY3
+REM Globe Tour - iPad
+REM Uses iPadOS Globe-key shortcuts to flick open Control Centre, the
+REM Notification Centre and the Dock, then goes home. On iPhone most of
+REM these do nothing.
+REM Undo: nothing to undo, it ends on the home screen.
+REM Not tested on an Apple device.
+DEFINE #GAP 1500
+
+GLOBE c
+DELAY #GAP
+ESC
+DELAY 600
+GLOBE n
+DELAY #GAP
+ESC
+DELAY 600
+GLOBE a
+DELAY #GAP
+GUI h

@@ -1,0 +1,38 @@
+REM DUCKY3
+REM Poltergeist - iPhone / iPad
+REM The device seems haunted: for a while it randomly jumps to the home
+REM screen, opens and closes Spotlight, takes peeks at Calculator and
+REM nudges the volume. Every run is different. Ends on the home screen.
+REM Undo: nothing to undo, it ends on the home screen.
+REM Not tested on an Apple device.
+DEFINE #ACTIONS 16
+
+VAR $left = #ACTIONS
+VAR $pick = 0
+WHILE ($left > 0)
+    $_RANDOM_MIN = 700
+    $_RANDOM_MAX = 2500
+    DELAY $_RANDOM_INT
+    $_RANDOM_MIN = 0
+    $_RANDOM_MAX = 3
+    $pick = $_RANDOM_INT
+    IF ($pick == 0) THEN
+        GUI h
+    ELSE IF ($pick == 1) THEN
+        GUI SPACE
+        DELAY 900
+        ESC
+    ELSE IF ($pick == 2) THEN
+        GUI SPACE
+        DELAY 700
+        STRING Calculator
+        DELAY 600
+        ENTER
+    ELSE
+        MEDIA VOLUME_UP
+        DELAY 300
+        MEDIA VOLUME_DOWN
+    END_IF
+    $left = ($left - 1)
+END_WHILE
+GUI h

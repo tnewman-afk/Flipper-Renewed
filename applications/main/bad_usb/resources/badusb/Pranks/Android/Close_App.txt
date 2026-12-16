@@ -1,0 +1,15 @@
+REM DUCKY3
+REM Close App - Android
+REM Backs out of whatever app is open, then goes to the home screen.
+REM Android has no keyboard shortcut that kills an app, so this is the
+REM "kicked out" version: the app is left, not force-stopped.
+REM Undo: open the app again.
+MEDIA BACK
+DELAY 200
+MEDIA BACK
+DELAY 200
+MEDIA BACK
+DELAY 200
+MEDIA BACK
+DELAY 200
+MEDIA HOME

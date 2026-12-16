@@ -45,6 +45,8 @@ jobs:
         run: SANITIZE=1 python3 tests/momentum_pro/test_adapter_boundary.py
       - name: Production Bluetooth key-store tests
         run: SANITIZE=1 python3 tests/momentum_pro/test_bt_keys.py
+      - name: Bundled prank scripts through the production interpreter
+        run: python3 tests/momentum_pro/test_bundled_scripts.py
   firmware:
     runs-on: ubuntu-latest
     needs: host-tests

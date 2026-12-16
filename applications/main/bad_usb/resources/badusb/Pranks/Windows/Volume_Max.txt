@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Volume Max - Windows
+REM Unmutes and turns the system volume all the way up (Windows moves 2%
+REM per press, so 50 presses reach 100).
+REM Undo: turn the volume down.
+DEFINE #PRESSES 60
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY 20
+    $left = ($left - 1)
+END_WHILE

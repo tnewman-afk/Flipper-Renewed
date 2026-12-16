@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Lights Out - Android
+REM Turns screen brightness all the way down, so the screen is barely
+REM visible. This also switches auto-brightness off.
+REM Undo: raise brightness in quick settings (swipe down twice).
+DEFINE #PRESSES 30
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA BRIGHT_DOWN
+    DELAY 40
+    $left = ($left - 1)
+END_WHILE

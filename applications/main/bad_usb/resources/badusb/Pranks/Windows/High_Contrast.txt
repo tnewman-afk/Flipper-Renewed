@@ -1,0 +1,9 @@
+REM DUCKY3
+REM High Contrast - Windows
+REM Switches Windows to its high-contrast colour theme using the built-in
+REM accessibility shortcut (left Alt + left Shift + Print Screen), then
+REM confirms the "turn on high contrast?" question.
+REM Undo: run it again, or press left Alt + left Shift + Print Screen.
+ALT SHIFT PRINTSCREEN
+DELAY 1200
+ENTER

@@ -1,0 +1,28 @@
+REM DUCKY3
+REM Ghost Note - iPhone / iPad
+REM Opens Notes, starts a new note and slowly types a spooky message with
+REM uneven timing, as if someone invisible is typing.
+REM Undo: delete the note.
+REM Not tested on an Apple device.
+DEFINE #WAIT 1200
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Notes
+DELAY 800
+ENTER
+DELAY 1500
+GUI n
+DELAY 1200
+$_JITTER_MAX = 200
+$_JITTER_ENABLED = TRUE
+DEFAULT_STRING_DELAY 50
+STRINGLN Hello?
+DELAY 1200
+STRINGLN Can you see me?
+DELAY 1200
+STRINGLN I live in your phone now.
+DELAY 1000
+STRING Please stop leaving it unlocked :)

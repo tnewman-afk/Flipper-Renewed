@@ -1,0 +1,26 @@
+REM DUCKY3
+REM Ghost Notepad - Windows
+REM Opens Notepad and slowly types a spooky message with uneven, human
+REM timing, as if someone invisible is at the keyboard.
+REM It types into a new tab (Ctrl+N), never into notes already open.
+REM Undo: close the tab and choose Don't save.
+DEFINE #DELAY_OPEN 1500
+
+GUI r
+DELAY 700
+STRINGLN notepad
+DELAY #DELAY_OPEN
+CTRL n
+DELAY 800
+$_JITTER_MAX = 200
+$_JITTER_ENABLED = TRUE
+DEFAULT_STRING_DELAY 50
+STRINGLN Hello?
+DELAY 1500
+STRINGLN Can you see me?
+DELAY 1500
+STRINGLN I have been living in your computer for a while now.
+DELAY 1000
+STRINGLN Please stop leaving your PC unlocked :)
+DELAY 800
+STRING - your friendly Flipper Zero
