@@ -32,9 +32,8 @@ void wifi_marauder_ep_read_ap_name(WifiMarauderApp* app, FuriString* out_name);
 bool wifi_marauder_ep_write_ap_name(WifiMarauderApp* app, const char* name);
 // Copy a chosen .html file over the active index.html. Returns true on success.
 bool wifi_marauder_ep_set_html_from_path(WifiMarauderApp* app, const char* src_path);
-// Read the active index.html into a freshly malloc'd, NUL-terminated buffer.
-// On success the caller owns *out_html and must free() it. Returns false (and
-// leaves *out_html NULL) when there is no HTML configured yet.
+// Read the active index.html into a newly allocated, NUL-terminated buffer.
+// Free *out_html on success. On failure, *out_html is NULL and *out_size is zero.
 bool wifi_marauder_ep_read_index_html(WifiMarauderApp* app, uint8_t** out_html, size_t* out_size);
 
 // Walk EP_PROFILES_FOLDER counting subfolders (each is one profile). If

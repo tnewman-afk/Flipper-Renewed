@@ -3,6 +3,8 @@
 #include <string.h>
 
 #define EP_TAG "WifiMarauderEP"
+#define EP_HTML_MAX_SIZE (32 * 1024U)
+#define EP_HTML_HEAP_RESERVE (8 * 1024U)
 
 void wifi_marauder_ep_create_folders(WifiMarauderApp* app) {
     if(storage_common_stat(app->storage, EP_FOLDER, NULL) == FSE_NOT_EXIST) {
@@ -71,36 +73,31 @@ bool wifi_marauder_ep_read_index_html(WifiMarauderApp* app, uint8_t** out_html, 
     *out_size = 0;
 
     FileInfo fi;
-    if(storage_common_stat(app->storage, EP_INDEX_SAVE_PATH, &fi) != FSE_OK || fi.size == 0) {
+    if(storage_common_stat(app->storage, EP_INDEX_SAVE_PATH, &fi) != FSE_OK || fi.size == 0 ||
+       fi.size > EP_HTML_MAX_SIZE) {
         return false;
     }
 
-    bool ok = false;
+    const size_t size = (size_t)fi.size;
     File* file = storage_file_alloc(app->storage);
+    uint8_t* buf = NULL;
+    bool ok = false;
     if(storage_file_open(file, EP_INDEX_SAVE_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
-        uint8_t* buf = malloc((size_t)fi.size + 1);
-        uint8_t* buf_ptr = buf;
-        size_t read = 0;
-        while(read < fi.size) {
-            size_t to_read = fi.size - read;
-            if(to_read > UINT16_MAX) to_read = UINT16_MAX;
-            uint16_t now_read = storage_file_read(file, buf_ptr, (uint16_t)to_read);
-            if(now_read == 0) break;
-            read += now_read;
-            buf_ptr += now_read;
-        }
-        buf[read] = '\0';
-        *out_html = buf;
-        *out_size = read;
-        ok = read > 0;
-        if(!ok) {
-            free(buf);
-            *out_html = NULL;
-        }
+        buf = memmgr_try_alloc(size + 1, EP_HTML_HEAP_RESERVE);
+        ok = buf && storage_file_read(file, buf, size) == size &&
+             storage_file_get_error(file) == FSE_OK;
     }
     storage_file_close(file);
     storage_file_free(file);
-    return ok;
+
+    if(!ok) {
+        free(buf);
+        return false;
+    }
+    buf[size] = '\0';
+    *out_html = buf;
+    *out_size = size;
+    return true;
 }
 
 uint32_t

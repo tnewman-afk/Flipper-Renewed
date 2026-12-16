@@ -35,6 +35,12 @@ size_t memmgr_get_total_heap(void);
  */
 size_t memmgr_get_minimum_free_heap(void);
 
+/** Allocate memory while leaving at least reserve bytes of heap available.
+ * Returns NULL if there is insufficient contiguous space or the reserve would be breached.
+ * Release the result with free().
+ */
+void* memmgr_try_alloc(size_t size, size_t reserve);
+
 /**
  * An aligned version of malloc, used when you need to get the aligned space on the heap
  * Freeing the received address is performed ONLY through the aligned_free function

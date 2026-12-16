@@ -2,7 +2,5 @@
 
 #include <stddef.h>
 
-// Optional firmware resources only. Return NULL on fragmentation or insufficient
-// space, leaving a reserve for the GUI and other services. Free with free().
-void* memmgr_try_alloc(size_t size, size_t reserve);
+// Optional aligned allocation. Free with aligned_free().
 void* memmgr_try_aligned_alloc(size_t size, size_t alignment, size_t reserve);
