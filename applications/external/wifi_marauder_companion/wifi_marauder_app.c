@@ -58,6 +58,7 @@ WifiMarauderApp* wifi_marauder_app_alloc() {
     }
 
     app->special_case_input_step = 0;
+    app->ep_prestart = false;
 
     app->text_box = text_box_alloc();
     view_dispatcher_add_view(

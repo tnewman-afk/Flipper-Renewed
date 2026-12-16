@@ -141,11 +141,11 @@ const WifiMarauderItem items[NUM_MENU_ITEMS] = {
      NO_ARGS,
      FOCUS_CONSOLE_END,
      SHOW_STOPSCAN_TIP},
-    {"Evil Portal",
-     {"start", "set html", "set AP"},
-     3,
-     {"evilportal -c start", "evilportal -c sethtml", "evilportal -c setap"},
-     TOGGLE_ARGS,
+    {"Evil Portal", // opens the Evil Portal profile/config menu (see callback below)
+     {""},
+     1,
+     {""},
+     NO_ARGS,
      FOCUS_CONSOLE_END,
      SHOW_STOPSCAN_TIP},
     {"Load Evil Portal HTML file",
@@ -292,6 +292,12 @@ static void wifi_marauder_scene_start_var_list_enter_callback(void* context, uin
                                    item->focus_console;
     app->show_stopscan_tip = item->show_stopscan_tip;
 
+    // Evil Portal opens its own profile/config menu instead of sending a raw command
+    if(strcmp(item->item_string, "Evil Portal") == 0) {
+        view_dispatcher_send_custom_event(app->view_dispatcher, WifiMarauderEventStartEvilPortal);
+        return;
+    }
+
     if(!app->is_command && selected_option_index == 0) {
         // View Log from start
         view_dispatcher_send_custom_event(app->view_dispatcher, WifiMarauderEventStartLogViewer);
@@ -403,6 +409,10 @@ bool wifi_marauder_scene_start_on_event(void* context, SceneManagerEvent event) 
             scene_manager_set_scene_state(
                 app->scene_manager, WifiMarauderSceneStart, app->selected_menu_index);
             scene_manager_next_scene(app->scene_manager, WifiMarauderSceneSniffPmkidOptions);
+        } else if(event.event == WifiMarauderEventStartEvilPortal) {
+            scene_manager_set_scene_state(
+                app->scene_manager, WifiMarauderSceneStart, app->selected_menu_index);
+            scene_manager_next_scene(app->scene_manager, WifiMarauderSceneEvilPortal);
         }
         consumed = true;
     } else if(event.type == SceneManagerEventTypeTick) {

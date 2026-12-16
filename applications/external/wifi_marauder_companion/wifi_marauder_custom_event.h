@@ -10,5 +10,7 @@ typedef enum {
     WifiMarauderEventStartLogViewer,
     WifiMarauderEventStartScriptSelect,
     WifiMarauderEventStartSniffPmkidOptions,
+    WifiMarauderEventStartEvilPortal,
+    WifiMarauderEventEpTextInput,
     WifiMarauderEventPrevScene
 } WifiMarauderCustomEvent;

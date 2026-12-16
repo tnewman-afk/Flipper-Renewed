@@ -90,6 +90,9 @@ struct WifiMarauderApp {
     bool show_stopscan_tip;
     bool is_writing_pcap;
     bool is_writing_log;
+    // Evil Portal: push the active AP name + HTML to the board before the next
+    // "evilportal -c start" so it never complains about a missing AP config.
+    bool ep_prestart;
 
     // User input
     WifiMarauderUserInputType user_input_type;

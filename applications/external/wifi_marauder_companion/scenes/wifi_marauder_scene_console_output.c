@@ -1,4 +1,5 @@
 #include "../wifi_marauder_app_i.h"
+#include "../helpers/wifi_marauder_ep_storage.h"
 
 char* _wifi_marauder_get_prefix_from_cmd(const char* command) {
     int end = strcspn(command, " ");
@@ -164,6 +165,14 @@ void wifi_marauder_scene_console_output_on_enter(void* context) {
             } else {
                 dialog_message_show_storage_error(app->dialogs, "Cannot open capture file");
             }
+        }
+
+        // Evil Portal profile start: stream the active AP name + HTML to the
+        // board before the "evilportal -c start" command below, so the portal
+        // always has an AP config and the board stops asking for one.
+        if(app->ep_prestart) {
+            app->ep_prestart = false;
+            wifi_marauder_ep_push_config(app);
         }
 
         bool send_html = false;
