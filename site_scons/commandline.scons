@@ -223,6 +223,12 @@ vars.AddVariables(
         "default",
     ),
     BoolVariable(
+        "IR_LIBRARY",
+        help="Bundle the IR remote library (applications/main/infrared/library) on the SD card "
+        "as infrared/repo. Adds -ir to the dist suffix so both packages can sit side by side",
+        default=False,
+    ),
+    BoolVariable(
         "SKIP_EXTERNAL",
         help="Skip external apps unless explicitly selected",
         default=False,

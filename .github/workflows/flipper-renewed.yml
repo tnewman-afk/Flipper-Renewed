@@ -33,6 +33,7 @@ jobs:
         run: |
           SANITIZE=1 python3 tests/renewed/test_badbt_devices.py
           SANITIZE=1 python3 tests/renewed/test_badbt_profiles.py
+          python3 tests/renewed/test_ir_library.py
           SANITIZE=1 python3 tests/renewed/test_infrared.py
       - name: Security Key protocol tests
         run: |
@@ -64,10 +65,22 @@ jobs:
         run: ./fbt updater_package -j4
       - name: Verify updater, radio boundary, apps and SD resources
         run: python3 tests/renewed/check_package.py dist/f7-*/flipper-z-f7-update-*.tgz
+      # Upload each updater before rebuilding the distribution directory.
       - uses: actions/upload-artifact@v4
         with:
           name: flipper-renewed-f7-${{ github.sha }}
           path: |
             dist/f7-*/**/*.tgz
             dist/f7-*/**/*.zip
+          if-no-files-found: error
+      - name: Build the updater with the IR remote library
+        run: ./fbt updater_package -j4 IR_LIBRARY=1
+      - name: Verify the IR library updater
+        run: python3 tests/renewed/check_package.py dist/f7-*/flipper-z-f7-update-*-ir.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flipper-renewed-f7-${{ github.sha }}-ir
+          path: |
+            dist/f7-*/**/*-ir.tgz
+            dist/f7-*/**/*-ir.zip
           if-no-files-found: error

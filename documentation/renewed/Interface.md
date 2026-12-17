@@ -51,6 +51,12 @@ Keep the Flipper and its SD card together. Device-bound encryption and an integr
 
 ## Infrared
 
+### Remote library
+
+The update ending in `-ir` comes with over 2,000 ready-made remotes in `/ext/infrared/repo`, sorted into 48 device types (TVs, ACs, projectors, soundbars, fans, LED lighting and more) and then by brand. Open **Infrared → Saved Remotes → repo**, pick the type and brand, and try the buttons. A brand often has several files for different models: if one does nothing, try the next.
+
+These files belong to the firmware. Each update replaces them, and installing the update without the library removes them. Save a remote you have changed or learned somewhere else in `/ext/infrared`, not inside `repo`.
+
 ### Record a sequence
 
 1. Choose **Infrared → Sequences → Create sequence**, then choose a saved `.ir` remote.

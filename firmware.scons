@@ -172,6 +172,12 @@ if env["IS_BASE_FIRMWARE"]:
         "${RESOURCES_ROOT}/Manifest",
         GIT_UNIX_TIMESTAMP=get_git_commit_unix_timestamp(),
         _EXTRA_DIST=[fwenv["DOLPHIN_EXTERNAL_OUT_DIR"], fwenv["ASSET_PACKS_OUT_DIR"]],
+        # Optional IR remote library, installed as infrared/repo (fbt IR_LIBRARY=1)
+        _IR_LIBRARY=(
+            [(Dir("#/applications/main/infrared/library"), "infrared/repo")]
+            if fwenv["IR_LIBRARY"]
+            else []
+        ),
     )
     fwenv.Replace(FW_RESOURCES_MANIFEST=manifest)
     fwenv.Alias("resources", manifest)

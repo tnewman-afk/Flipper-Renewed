@@ -43,6 +43,19 @@ def __generate_resources_dist_entries(env):
                 )
             )
 
+    # Optional bundles copied file by file under a fixed SD path, so they can share a
+    # folder with an app's own resources (the IR library lives inside infrared/)
+    for bundle_dir, sd_path in env.get("_IR_LIBRARY", []):
+        for res_file in env.GlobRecursive("*", bundle_dir):
+            if not isinstance(res_file, File) or is_macos_junk(res_file.name):
+                continue
+            src_target_entries.append(
+                (
+                    res_file,
+                    resources_root.Dir(sd_path).File(res_file.get_path(bundle_dir)),
+                )
+            )
+
     # Deploy other stuff from _EXTRA_DIST
     for extra_dist in env["_EXTRA_DIST"]:
         if isinstance(extra_dist, Dir):

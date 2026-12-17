@@ -178,3 +178,4 @@ if __name__ == "__main__":
     gif("L3_Hijack_radio_128x64", "radio.gif", scale=2)
     gif("L2_Coding_in_the_shell_128x64", "coding.gif", scale=2)
     gif("L2_Soldering_128x64", "soldering.gif", scale=2)
+    gif("L1_Tv_128x47", "tv.gif", scale=2)

@@ -35,7 +35,7 @@
     <td width="260" align="center"><img src="documentation/readme/hacking.gif" alt="The dolphin typing at a computer" width="240"></td>
     <td>
       <h3>BadBT: Bluetooth keyboard profiles</h3>
-      Make as many keyboard identities as you need (up to 32), each with its own name, Bluetooth name, MAC address and pairings. <b>Rename</b> one and every device stays paired. <b>Export</b> one to a single file and import it on another Flipper, keys and all. Before any setting changes, a confirm screen says exactly what happens to the devices paired with it.<br><br>
+      Keep up to 32 keyboard identities, each with its own name, MAC address and paired devices. Switch between them in a couple of clicks. <b>Rename</b> one and everything stays paired. <b>Export</b> one and import it on another Flipper with its pairings intact. If a change would unpair your devices, BadBT warns you first.<br><br>
       <a href="documentation/keyboard/bluetooth-profiles.md">Bluetooth profiles →</a>
     </td>
   </tr>
@@ -43,7 +43,7 @@
     <td align="center"><img src="documentation/readme/coding.gif" alt="The dolphin coding in a shell" width="240"></td>
     <td>
       <h3>DuckyScript 3</h3>
-      Variables, <code>IF</code>/<code>WHILE</code>, functions, random numbers and human-like typing jitter, opt-in with <code>REM DUCKY3</code>. Your existing BadUSB scripts keep working unchanged.<br><br>
+      Write smarter BadUSB scripts with variables, loops, <code>IF</code> statements, functions and random, human-like typing. Start a script with <code>REM DUCKY3</code> to use it. Your old scripts still work as they are.<br><br>
       <a href="documentation/keyboard/ducky-script-3.md">Tutorial and command reference →</a>
     </td>
   </tr>
@@ -51,7 +51,7 @@
     <td align="center"><img src="documentation/readme/dj.gif" alt="The dolphin as a DJ" width="240"></td>
     <td>
       <h3>76 harmless pranks, ready to run</h3>
-      Rickrolls, volume rollercoasters, fake "iOS 99" updates, a self-destruct countdown note and the Ghost Texter. Every one has a script for <b>Android</b>, <b>Windows</b> or <b>iPhone</b>, says how to undo it, and is checked in CI against the real interpreter. The iPhone set was run from a Flipper over Bluetooth.<br><br>
+      A tried and tested set for <b>iPhone</b>, <b>Android</b> and <b>Windows</b>. Rickroll a friend, crank their volume to max, fake a never-ending iOS update, leave a self-destruct countdown in their notes, or text their friends as a ghost. Every prank tells you how to undo it.<br><br>
       <a href="documentation/keyboard/badkb-prank-library.md">Prank library →</a>
     </td>
   </tr>
@@ -59,23 +59,31 @@
     <td align="center"><img src="documentation/readme/radio.gif" alt="The dolphin hijacking a radio" width="240"></td>
     <td>
       <h3>Sub-GHz and Infrared, sharpened</h3>
-      <b>Find frequency → OK</b> starts a read on what it heard. Infrared <b>Sequences</b> record a remote routine, and <b>Smart Learn</b> finds matching buttons. Includes the Sub-GHz Bruteforcer and the iButton/RFID fuzzers.<br><br>
+      Find a frequency and start reading it with one press. Record a whole routine of remote presses and play it back, or let <b>Smart Learn</b> find the right buttons for you. The Sub-GHz Bruteforcer and the iButton and RFID fuzzers are built in.<br><br>
       <a href="documentation/renewed/Interface.md#sub-ghz">Sub-GHz</a> · <a href="documentation/renewed/Interface.md#infrared">Infrared →</a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><img src="documentation/readme/tv.gif" alt="The dolphin on the sofa with popcorn, watching TV" width="240"></td>
+    <td>
+      <h3>2,000+ IR remotes, out of the box</h3>
+      TVs, air conditioners, projectors, soundbars, fans, LED lights and much more: over 2,000 ready-made remotes for 48 kinds of device, sorted by type and brand. Install the update with the IR library and they're on your Flipper from the first boot, no downloading or copying needed. Prefer a lighter install? There's an update without it too.<br><br>
+      <a href="documentation/renewed/Interface.md#infrared">Infrared →</a>
     </td>
   </tr>
   <tr>
     <td align="center"><img src="documentation/readme/soldering.gif" alt="The dolphin soldering" width="240"></td>
     <td>
       <h3>ESP Backup &amp; Restore</h3>
-      Back up and restore an ESP board you own using the SD card, with checks before anything is written.<br><br>
+      Back up an ESP board to the SD card and restore it later, straight from the Flipper. It checks the board and the file before it writes anything.<br><br>
       <a href="documentation/renewed/EspTools.md">Checks, limits and recovery →</a>
     </td>
   </tr>
   <tr>
     <td align="center"><img src="documentation/readme/waves.gif" alt="The dolphin relaxing on a beach" width="240"></td>
     <td>
-      <h3>Battery Doctor and a calmer idle</h3>
-      See average drain and check five power settings. Desktop animations can pause when the backlight is off, to cut idle wakeups, and the loader checks memory before it starts an app.<br><br>
+      <h3>Battery Doctor</h3>
+      See what's draining your battery and fix the usual culprits from one screen. Desktop animations can pause while the screen is off, so your Flipper lasts longer on standby.<br><br>
       <a href="documentation/renewed/Battery.md">How the estimate works →</a>
     </td>
   </tr>
@@ -83,13 +91,13 @@
 
 ### The Ribbon menu, and the rest of the interface
 
-Press **OK** for the Ribbon. **Left** and **Right** pick an app and **Down** shows its recent files, up to 40 per app with the most used first. A short tour runs on first boot, and older shortcuts still resolve.
+Press **OK** and pick an app with **Left** and **Right**. Press **Down** to jump straight back into its recent files, with the ones you use most at the top. A quick tour shows you around on first boot.
 
 <p align="center">
   <img src="documentation/renewed/images/interface.png" alt="Install screen, first-boot tour, Ribbon menu, BadBT devices and Security Key prompts" width="88%">
 </p>
 
-The experimental **USB Security Key** (U2F plus a subset of CTAP 2.0, with on-device PIN) is one long press of Up away. Use it only with a test account that has another way to sign in. [Read the details first](documentation/renewed/Interface.md#security-key-over-usb).
+Hold **Up** on the desktop and your Flipper becomes a **USB security key** for signing in to websites, with passkeys and a PIN you enter on the Flipper. It's experimental, so try it on a test account first. [How it works](documentation/renewed/Interface.md#security-key-over-usb).
 
 ---
 
@@ -99,7 +107,7 @@ The experimental **USB Security Key** (U2F plus a subset of CTAP 2.0, with on-de
 > **Development build.** Back up your Flipper and microSD card before installation. Keep a copy of the official firmware for recovery. [Installation guide](https://flipper-renewed.vercel.app/docs/install).
 
 1. **Back up first.** Copy the SD card, especially `/badusb` and `/apps_data/bad_kb`, which hold your BadBT profiles and pairing keys.
-2. [Download the F7 updater](https://github.com/tnewman-afk/Flipper-Renewed/releases) from **Assets**. Choose the file ending in **.tgz** and leave it compressed. No GitHub account is required.
+2. [Download the F7 updater](https://github.com/tnewman-afk/Flipper-Renewed/releases) from **Assets**. Choose the file ending in **.tgz** and leave it compressed. No GitHub account is required. There are two: the one ending in **-ir.tgz** includes the IR remote library, the other leaves it out for a smaller install.
 3. In [qFlipper](https://flipperzero.one/update), choose **Install from file** and pick the `.tgz`.
 
 Switching firmware? Keep your backup until you have checked your files, apps and Bluetooth connections. [Compatibility notes](COMPATIBILITY.md).
@@ -113,6 +121,7 @@ Switching firmware? Keep your backup until you have checked your files, apps and
 | Rename, export or delete a profile | In that list, **Right** on the profile | [What each change does](documentation/keyboard/bluetooth-profiles.md#what-each-change-does-to-paired-devices) |
 | Run a prank | BadBT → `Pranks` → the target's folder → **OK** | [Prank library](documentation/keyboard/badkb-prank-library.md) |
 | Start a read from a frequency | Sub-GHz → Find frequency → **OK** | [Sub-GHz](documentation/renewed/Interface.md#sub-ghz) |
+| Control a TV, AC or projector without its remote | Infrared → Saved Remotes → `repo` → type → brand | Needs the update with the IR library |
 | Record a remote routine, or find matching buttons | Infrared → Sequences / Smart Learn | [Infrared](documentation/renewed/Interface.md#infrared) |
 | Check battery drain | Settings → Power → Battery Doctor | [Battery](documentation/renewed/Battery.md) |
 | Keep animations playing with the backlight off | Renewed → Interface → Graphics → Anim in Dark | Off by default |
@@ -136,6 +145,8 @@ python3 tests/renewed/check_package.py dist/f7-C/flipper-z-f7-update-*.tgz
 $package = Get-ChildItem dist/f7-C -Filter 'flipper-z-f7-update-*.tgz' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 python tests/renewed/check_package.py $package.FullName
 ```
+
+Add `IR_LIBRARY=1` to build the update with the IR remote library. It goes on the SD card as `infrared/repo`, and the package name ends in `-ir`. Without it you get the lighter build.
 
 `.\fbt.cmd flash_usb_full` builds and installs over USB in one step. Close qFlipper first, because it holds the serial port.
 

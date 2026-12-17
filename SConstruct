@@ -34,6 +34,10 @@ coreenv = SConscript(
 )
 SConscript("site_scons/cc.scons", exports={"ENV": coreenv})
 
+# Give the updater with the IR remote library its own package name.
+if coreenv["IR_LIBRARY"]:
+    coreenv.Replace(DIST_SUFFIX=coreenv.subst("${DIST_SUFFIX}") + "-ir")
+
 # Create a separate "dist" environment and add construction envs to it
 distenv = coreenv.Clone(
     tools=[

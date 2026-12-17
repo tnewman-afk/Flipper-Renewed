@@ -149,6 +149,18 @@ def main():
     print(config["Info"])
     verify_firmware(config, parts)
     apps = verify_resources(files, parts.get("firstboot.bin"))
+    ir_prefix = "infrared/repo/"
+    bundled = {name for name in files if name.startswith(ir_prefix)}
+    if config["Info"].endswith("-ir"):
+        library = Path(__file__).resolve().parents[2] / "applications/main/infrared/library"
+        expected = {ir_prefix + path.relative_to(library).as_posix(): path
+                    for path in library.rglob("*.ir")}
+        require(expected and bundled == expected.keys(), "IR package remote paths mismatch")
+        for name, path in expected.items():
+            require(files[name] == path.read_bytes(), f"Different remote in package: {name}")
+        print(f"All {len(bundled)} bundled IR remotes match the source.")
+    else:
+        require(not bundled, "Standard package contains the optional IR library")
     if args.baseline:
         earlier, _, baseline = package(args.baseline)
         older = {p for p in baseline if p.endswith((".fap", ".fal"))}
