@@ -4,7 +4,6 @@ REM The device seems haunted: for a while it randomly jumps to the home
 REM screen, opens and closes Spotlight, takes peeks at Calculator and
 REM nudges the volume. Every run is different. Ends on the home screen.
 REM Undo: nothing to undo, it ends on the home screen.
-REM Not tested on an Apple device.
 DEFINE #ACTIONS 16
 
 VAR $left = #ACTIONS

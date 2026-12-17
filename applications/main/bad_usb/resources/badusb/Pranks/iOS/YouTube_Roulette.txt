@@ -1,0 +1,55 @@
+REM DUCKY3
+REM YouTube Roulette - iPhone / iPad
+REM Opens Safari and plays one of six classic internet videos at random
+REM (Rick Astley, Sandstorm, Baby Shark, Trololo, Keyboard Cat, All Star),
+REM then turns the volume all the way up.
+REM Undo: press back in Safari, turn the volume down.
+REM
+REM Loads the desktop page (app=desktop) because YouTube's mobile site
+REM starts muted. Stop then K always leaves the video playing with sound.
+DEFINE #WAIT 1200
+DEFINE #OPEN 2500
+DEFINE #LOAD 7000
+DEFINE #PRESSES 20
+DEFINE #YT https://www.youtube.com/watch?app=desktop&v=
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Safari
+DELAY 800
+ENTER
+DELAY #OPEN
+GUI l
+DELAY 800
+GUI a
+DELAY 200
+STRING #YT
+$_RANDOM_MIN = 0
+$_RANDOM_MAX = 5
+VAR $pick = $_RANDOM_INT
+IF ($pick == 0) THEN
+    STRINGLN dQw4w9WgXcQ
+ELSE IF ($pick == 1) THEN
+    STRINGLN y6120QOlsfU
+ELSE IF ($pick == 2) THEN
+    STRINGLN XqZsoesa55w
+ELSE IF ($pick == 3) THEN
+    STRINGLN 2Z4m4lnjxkY
+ELSE IF ($pick == 4) THEN
+    STRINGLN J---aiyznGQ
+ELSE
+    STRINGLN L_jWHffIx5E
+END_IF
+DELAY #LOAD
+MEDIA STOP
+DELAY 500
+STRING k
+DELAY 800
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY 60
+    $left = ($left - 1)
+END_WHILE

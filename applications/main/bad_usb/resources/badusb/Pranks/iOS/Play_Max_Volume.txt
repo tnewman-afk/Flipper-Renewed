@@ -3,7 +3,6 @@ REM Play + Max Volume - iPhone / iPad
 REM Resumes whatever played last (Music, Spotify, podcasts...) and turns
 REM the volume all the way up.
 REM Undo: pause it, turn the volume down.
-REM Not tested on an Apple device.
 DEFINE #PRESSES 20
 
 MEDIA PLAY_PAUSE

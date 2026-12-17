@@ -1,10 +1,10 @@
 REM DUCKY3
 REM Hacker Typer - iPhone / iPad
-REM Opens hackertyper.net in a new Safari tab and mashes random keys, so
+REM Opens hackertyper.net in Safari and mashes random keys, so
 REM movie-style "hacking" code pours out on its own.
-REM Undo: close the tab. Nothing on the device changes.
-REM Not tested on an Apple device.
+REM Undo: press back in Safari. Nothing on the device changes.
 DEFINE #WAIT 1200
+DEFINE #OPEN 2500
 DEFINE #LOAD 5000
 DEFINE #KEYS 400
 
@@ -15,9 +15,11 @@ DELAY 800
 STRING Safari
 DELAY 800
 ENTER
-DELAY #WAIT
-GUI t
+DELAY #OPEN
+GUI l
 DELAY 800
+GUI a
+DELAY 200
 STRINGLN https://hackertyper.net
 DELAY #LOAD
 VAR $left = #KEYS

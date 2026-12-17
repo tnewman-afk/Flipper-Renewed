@@ -23,9 +23,10 @@ void bad_usb_scene_config_ble_mac_on_enter(void* context) {
     BadUsbApp* bad_usb = context;
     ByteInput* byte_input = bad_usb->byte_input;
 
-    memcpy(bad_usb->ble_mac_buf, bad_usb->script_hid_cfg.ble.mac, sizeof(bad_usb->ble_mac_buf));
+    memcpy(
+        bad_usb->ble_mac_buf, bad_usb_profiles_active(bad_usb)->mac, sizeof(bad_usb->ble_mac_buf));
     reverse_mac_addr(bad_usb->ble_mac_buf);
-    byte_input_set_header_text(byte_input, "Set BLE MAC address");
+    byte_input_set_header_text(byte_input, "MAC address");
 
     byte_input_set_result_callback(
         byte_input,
@@ -44,25 +45,17 @@ bool bad_usb_scene_config_ble_mac_on_event(void* context, SceneManagerEvent even
 
     if(event.type == SceneManagerEventTypeCustom) {
         consumed = true;
-        if(event.event == ByteInputResultOk) {
-            const BadUsbHidApi* hid = bad_usb_hid_get_interface(bad_usb->interface);
-            uint8_t previous_mac[GAP_MAC_ADDR_SIZE];
-            memcpy(previous_mac, bad_usb->script_hid_cfg.ble.mac, sizeof(previous_mac));
-            reverse_mac_addr(bad_usb->ble_mac_buf);
-            // Apply to current script config
-            memcpy(
-                bad_usb->script_hid_cfg.ble.mac,
-                bad_usb->ble_mac_buf,
-                sizeof(bad_usb->script_hid_cfg.ble.mac));
-            hid->adjust_config(&bad_usb->script_hid_cfg);
-            // Set in user config to save in settings file
-            memcpy(
-                bad_usb->user_hid_cfg.ble.mac,
-                bad_usb->ble_mac_buf,
-                sizeof(bad_usb->user_hid_cfg.ble.mac));
-            bad_bt_app_check_identity(bad_usb, previous_mac);
+        const BadBtProfile* active = bad_usb_profiles_active(bad_usb);
+        reverse_mac_addr(bad_usb->ble_mac_buf);
+        if(event.event == ByteInputResultOk &&
+           memcmp(active->mac, bad_usb->ble_mac_buf, sizeof(bad_usb->ble_mac_buf))) {
+            // A new MAC unpairs everything; the confirm screen says so before it happens
+            bad_usb->pending = *active;
+            memcpy(bad_usb->pending.mac, bad_usb->ble_mac_buf, sizeof(bad_usb->pending.mac));
+            bad_bt_app_confirm(bad_usb, BadUsbConfirmMac);
+        } else {
+            scene_manager_previous_scene(bad_usb->scene_manager);
         }
-        scene_manager_previous_scene(bad_usb->scene_manager);
     }
     return consumed;
 }

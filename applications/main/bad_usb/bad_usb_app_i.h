@@ -33,6 +33,18 @@ typedef enum {
     BadUsbAppErrorNoFiles,
 } BadUsbAppError;
 
+/** What the confirm screen is asking about */
+typedef enum {
+    BadUsbConfirmBleName,
+    BadUsbConfirmMac,
+    BadUsbConfirmRandomMac,
+    BadUsbConfirmDefaults,
+    BadUsbConfirmBonding,
+    BadUsbConfirmPairing,
+    BadUsbConfirmLabel,
+    BadUsbConfirmDelete,
+} BadUsbConfirm;
+
 struct BadUsbApp {
     Gui* gui;
     ViewDispatcher* view_dispatcher;
@@ -58,8 +70,8 @@ struct BadUsbApp {
     BadUsbScript* bad_usb_script;
 
     BadUsbHidInterface interface;
-    uint8_t ble_profile;
-    BleProfileHidExtParams ble_profiles[BAD_USB_BLE_PROFILE_COUNT];
+    uint8_t ble_profile; // id of the profile in use
+    BadBtProfileList profiles;
     BadUsbHidConfig user_hid_cfg;
     BadUsbHidConfig script_hid_cfg;
 
@@ -71,9 +83,15 @@ struct BadUsbApp {
     char device_name_buf[BAD_BT_DEVICE_NAME_LEN];
     uint8_t options_profile;
     int options_device;
-};
 
-_Static_assert(BAD_BT_PROFILE_COUNT == BAD_USB_BLE_PROFILE_COUNT, "Profile counts differ");
+    // A profile change waiting on its confirm screen
+    BadBtProfile pending;
+    BadUsbConfirm confirm;
+    char label_buf[BAD_BT_PROFILE_LABEL_LEN];
+    // Message screen
+    FuriString* message_title;
+    FuriString* message;
+};
 
 typedef enum {
     BadUsbAppViewWidget,
@@ -95,11 +113,14 @@ bool bad_bt_app_take_connection(BadUsbApp* app);
 /** Show the Devices list with the current profiles and connection */
 void bad_bt_app_update_devices_view(BadUsbApp* app);
 
-/** Name shown for a profile: its Bluetooth name */
+/** Name shown for a profile on the Flipper */
 const char* bad_bt_app_profile_label(BadUsbApp* app, uint8_t profile);
 
-/** After editing the profile in use: a new MAC address is a new identity that its devices
- *  no longer recognise, so they leave the list */
-void bad_bt_app_check_identity(BadUsbApp* app, const uint8_t previous_mac[GAP_MAC_ADDR_SIZE]);
+/** Ask before changing the profile in pending: the confirm screen says what happens to its
+ *  paired devices, and applies the change only on the user's say-so */
+void bad_bt_app_confirm(BadUsbApp* app, BadUsbConfirm what);
+
+/** Show a title and text until Back or OK */
+void bad_bt_app_message(BadUsbApp* app, const char* title, const char* text);
 
 void bad_usb_app_show_loading_popup(BadUsbApp* app, bool show);

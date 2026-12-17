@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Safari Zoom - iPhone / iPad
+REM Zooms the current Safari page in as far as it goes, so everything is
+REM huge. Open Safari on any page first.
+REM Undo: Command+0, or the aA menu in the address bar.
+DEFINE #PRESSES 10
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    GUI =
+    DELAY 250
+    $left = ($left - 1)
+END_WHILE

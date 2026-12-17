@@ -8,14 +8,15 @@ Momentum Pro adds five persistent BadKB Bluetooth identities and an independent 
 
 * [Bluetooth profiles: setup, switching, migration and troubleshooting](documentation/momentum-pro/bluetooth-profiles.md)
 * [DuckyScript 3: tutorial, command reference and compatibility](documentation/momentum-pro/ducky-script-3.md)
-* [Prank library: 52 harmless Android, Windows and iPhone scripts in `badusb/Pranks`](documentation/momentum-pro/badkb-prank-library.md)
+* [Prank library: 76 harmless Android, Windows, iPhone and Ghost Texter scripts in `badusb/Pranks`](documentation/momentum-pro/badkb-prank-library.md)
+* [Bluetooth profiles: create, rename, delete, export and import, and what each setting does to pairings](documentation/momentum-pro/bluetooth-profiles.md)
 * [Source inspection, implementation and verification](documentation/momentum-pro/development.md)
 * [Physical-device acceptance checks](documentation/momentum-pro/hardware-checks.md)
 
 ## Quick start
 
 1. Install the full Flipper Renewed updater package. BadBT depends on the changed Bluetooth service, so installing just the FAP on stock Momentum is insufficient for profile isolation.
-2. Open **BadBT**, select a script, press **Left / Config**, set **Connection → BLE**, then choose **BLE Profile → 1–5**. Configure that profile's device name, MAC and pairing settings. Return to the script and pair from your computer or phone.
+2. Open **BadBT**, select a script, press **Left / Config**, set **Connection → BLE**, then choose a **Profile** (make more under **Profiles & Devices → New profile**). Configure that profile's Bluetooth name, MAC and pairing settings; each change says what it does to paired devices before it is saved. Return to the script and pair from your computer or phone.
 3. Press **Down** while idle in Bluetooth mode to view devices by profile. **OK** chooses the profile used by a device.
 4. To use structured scripts, save a plaintext `.txt` file in `SD/badusb`, with `REM DUCKY3` near the start. Select the file in BadBT and press **OK** to run. Open an empty text editor first for the included harmless examples.
 
@@ -37,6 +38,7 @@ python3 tests/momentum_pro/test_ducky3.py
 python3 tests/momentum_pro/test_adapter_boundary.py
 python3 tests/momentum_pro/test_bt_keys.py
 python3 tests/momentum_pro/test_bundled_scripts.py
+SANITIZE=1 python3 tests/renewed/test_badbt_profiles.py
 ./fbt updater_package
 ```
 

@@ -1,0 +1,22 @@
+REM DUCKY3
+REM Fake Hacked - iPhone / iPad
+REM Opens Safari showing a green-on-black "iPhone hacked" screen with
+REM a counter, then admits it is a joke. The page is built into the address
+REM (a data: URL), so nothing is downloaded.
+REM Undo: press back in Safari.
+DEFINE #WAIT 1200
+DEFINE #OPEN 2500
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Safari
+DELAY 800
+ENTER
+DELAY #OPEN
+GUI l
+DELAY 800
+GUI a
+DELAY 200
+STRINGLN data:text/html,<title>Hacked</title><body style="background:black;color:lime;font:22px monospace;padding:20px"><h1>iPhone HACKED</h1><p>Uploading selfies... <b id=p>0</b>/100</p><p id=j></p><script>let n=0;let t=setInterval(()=>{n++;p.textContent=n;if(n>99){clearInterval(t);j.textContent='Just kidding :) Nothing happened.'}},80)</script>

@@ -146,8 +146,10 @@ static void bad_usb_load_settings(BadUsbApp* app) {
 static void bad_usb_save_settings(BadUsbApp* app) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     FlipperFormat* fff = flipper_format_file_alloc(storage);
+    // The BLE keys keep the first profile's settings, for firmware that predates profiles
     BadUsbHidConfig legacy_cfg = app->user_hid_cfg;
-    legacy_cfg.ble = app->ble_profiles[0];
+    const BadBtProfile* first = bad_usb_profiles_get(app, 0);
+    if(first) bad_usb_profile_to_ble(first, &legacy_cfg.ble);
     BadUsbHidConfig* hid_cfg = &legacy_cfg;
     uint32_t temp_uint = 0;
 
@@ -192,35 +194,31 @@ bool bad_bt_app_take_connection(BadUsbApp* app) {
     return true;
 }
 
-void bad_bt_app_check_identity(BadUsbApp* app, const uint8_t previous_mac[GAP_MAC_ADDR_SIZE]) {
-    if(!memcmp(previous_mac, app->script_hid_cfg.ble.mac, GAP_MAC_ADDR_SIZE)) return;
-    bad_bt_devices_forget_profile(&app->devices, app->ble_profile);
-    bad_bt_devices_save(&app->devices);
-    app->connected_device = -1;
-}
-
 const char* bad_bt_app_profile_label(BadUsbApp* app, uint8_t profile) {
-    // The profile in use may have unsaved edits in the script config
-    if(profile == app->ble_profile) return app->script_hid_cfg.ble.name;
-    return app->ble_profiles[profile].name;
+    const BadBtProfile* found = bad_usb_profiles_get(app, profile);
+    return found ? found->label : "";
 }
 
 void bad_bt_app_update_devices_view(BadUsbApp* app) {
-    char labels[BAD_BT_PROFILE_COUNT][BAD_BT_PROFILE_LABEL_LEN];
-    for(uint8_t i = 0; i < BAD_BT_PROFILE_COUNT; i++) {
-        BadUsbHidConfig cfg = {.ble = app->ble_profiles[i], .ble_profile = i};
-        if(i == app->ble_profile) cfg.ble = app->script_hid_cfg.ble;
-        // Profiles never opened have no name yet: show the one they will advertise
-        bad_usb_hid_get_interface(BadUsbHidInterfaceBle)->adjust_config(&cfg);
-        strlcpy(labels[i], cfg.ble.name, sizeof(labels[i]));
-    }
+    bad_usb_profiles_active(app); // bring in unsaved edits
     bad_bt_devices_view_update(
         app->devices_view,
         &app->devices,
-        labels,
+        &app->profiles,
         app->ble_profile,
         app->connected_device,
         furi_hal_rtc_get_timestamp());
+}
+
+void bad_bt_app_confirm(BadUsbApp* app, BadUsbConfirm what) {
+    app->confirm = what;
+    scene_manager_next_scene(app->scene_manager, BadUsbSceneConfirmChange);
+}
+
+void bad_bt_app_message(BadUsbApp* app, const char* title, const char* text) {
+    furi_string_set(app->message_title, title);
+    furi_string_set(app->message, text);
+    scene_manager_next_scene(app->scene_manager, BadUsbSceneMessage);
 }
 
 void bad_usb_app_show_loading_popup(BadUsbApp* app, bool show) {
@@ -245,9 +243,18 @@ BadUsbApp* bad_usb_app_alloc(char* arg) {
         furi_string_set(app->file_path, arg);
     }
 
+    app->message_title = furi_string_alloc();
+    app->message = furi_string_alloc();
+
     bad_usb_load_settings(app);
     bad_usb_profiles_load(app);
     bad_bt_devices_load(&app->devices);
+    // Devices of profiles that no longer exist
+    for(size_t i = app->devices.count; i-- > 0;) {
+        if(bad_bt_profile_list_find(&app->profiles, app->devices.devices[i].profile) < 0) {
+            bad_bt_devices_remove(&app->devices, i);
+        }
+    }
     app->connected_device = -1;
 
     app->gui = furi_record_open(RECORD_GUI);
@@ -375,6 +382,8 @@ void bad_usb_app_free(BadUsbApp* app) {
 
     furi_string_free(app->file_path);
     furi_string_free(app->keyboard_layout);
+    furi_string_free(app->message_title);
+    furi_string_free(app->message);
 
     free(app);
 }

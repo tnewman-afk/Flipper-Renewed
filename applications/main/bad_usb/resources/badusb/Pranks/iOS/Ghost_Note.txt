@@ -3,7 +3,6 @@ REM Ghost Note - iPhone / iPad
 REM Opens Notes, starts a new note and slowly types a spooky message with
 REM uneven timing, as if someone invisible is typing.
 REM Undo: delete the note.
-REM Not tested on an Apple device.
 DEFINE #WAIT 1200
 
 GUI h

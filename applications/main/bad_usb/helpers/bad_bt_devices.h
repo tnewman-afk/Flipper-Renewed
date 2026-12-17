@@ -13,7 +13,7 @@
 
 typedef struct {
     uint8_t address[BAD_BT_DEVICE_ADDR_SIZE]; /**< identity address, least significant byte first */
-    uint8_t profile; /**< 0-based BadBT profile it paired with */
+    uint8_t profile; /**< id of the BadBT profile it paired with */
     char name[BAD_BT_DEVICE_NAME_LEN];
     uint32_t first_seen; /**< UNIX seconds */
     uint32_t last_seen; /**< UNIX seconds */
@@ -47,6 +47,13 @@ int bad_bt_devices_find(
     const uint8_t address[BAD_BT_DEVICE_ADDR_SIZE]);
 
 void bad_bt_devices_remove(BadBtDevices* devices, size_t index);
+
+/** Add a known device with its name and history (an imported profile's devices); one already
+ *  listed for that profile is replaced. Makes room like bad_bt_devices_seen. */
+size_t bad_bt_devices_add(BadBtDevices* devices, const BadBtDevice* device);
+
+/** Count the devices of a profile */
+size_t bad_bt_devices_count_profile(const BadBtDevices* devices, uint8_t profile);
 
 /** Forget every device of a profile, after its pairing was removed or its identity changed */
 void bad_bt_devices_forget_profile(BadBtDevices* devices, uint8_t profile);

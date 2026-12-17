@@ -27,6 +27,34 @@ void bad_bt_devices_remove(BadBtDevices* devices, size_t index) {
     devices->count--;
 }
 
+static void bad_bt_devices_make_room(BadBtDevices* devices) {
+    if(devices->count < BAD_BT_DEVICES_MAX) return;
+    size_t oldest = 0;
+    for(size_t i = 1; i < devices->count; i++) {
+        if(devices->devices[i].last_seen < devices->devices[oldest].last_seen) oldest = i;
+    }
+    bad_bt_devices_remove(devices, oldest);
+}
+
+size_t bad_bt_devices_add(BadBtDevices* devices, const BadBtDevice* device) {
+    int found = bad_bt_devices_find(devices, device->profile, device->address);
+    if(found < 0) {
+        bad_bt_devices_make_room(devices);
+        found = (int)devices->count++;
+    }
+    devices->devices[found] = *device;
+    devices->devices[found].name[sizeof(device->name) - 1] = '\0';
+    return (size_t)found;
+}
+
+size_t bad_bt_devices_count_profile(const BadBtDevices* devices, uint8_t profile) {
+    size_t n = 0;
+    for(size_t i = 0; i < devices->count; i++) {
+        if(devices->devices[i].profile == profile) n++;
+    }
+    return n;
+}
+
 size_t bad_bt_devices_seen(
     BadBtDevices* devices,
     uint8_t profile,
@@ -34,13 +62,7 @@ size_t bad_bt_devices_seen(
     uint32_t now) {
     int found = bad_bt_devices_find(devices, profile, address);
     if(found < 0) {
-        if(devices->count == BAD_BT_DEVICES_MAX) {
-            size_t oldest = 0;
-            for(size_t i = 1; i < devices->count; i++) {
-                if(devices->devices[i].last_seen < devices->devices[oldest].last_seen) oldest = i;
-            }
-            bad_bt_devices_remove(devices, oldest);
-        }
+        bad_bt_devices_make_room(devices);
         found = (int)devices->count++;
         BadBtDevice* device = &devices->devices[found];
         memset(device, 0, sizeof(*device));

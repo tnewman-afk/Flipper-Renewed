@@ -23,6 +23,23 @@ The development environment has no connected Flipper Zero. These checks are **no
 11. Exit BadKB and confirm serial/mobile-app Bluetooth is restored. Repeat with Bluetooth globally disabled/enabled as appropriate.
 12. On backed-up test data, use Settings → Bluetooth → Unpair All Devices. Verify all five slots require fresh pairing, names/MACs remain saved, and normal Bluetooth can pair and persist new bonds afterwards.
 
+## Profile management
+
+Done on 16 December 2026, on the owner's Flipper and iPhone:
+
+* Five-slot profiles migrated: names, MACs and settings unchanged, every key file byte-for-byte identical (MD5), and the iPhone paired with the profile in use reconnected and ran a script without pairing again. Checked with the new BadBT app on the previous firmware. After installing the full update, the profile and key files are compared again; reconnecting after the update is left to the owner.
+
+Not yet performed:
+
+1. Rename a paired profile. Confirm its host reconnects without pairing.
+2. Change a paired profile's Bluetooth name. Confirm the host reconnects without pairing, and note whether it shows the new name.
+3. Switch Pairing Mode from YesNo to PIN Y/N on a profile paired without a PIN; record whether the host asks to pair again.
+4. Change a paired profile's MAC (confirm screen says Unpair). Confirm the host no longer reconnects until it forgets the Flipper and pairs again.
+5. Create profiles until there are more than five; pair one beyond the first five. Reboot; confirm it keeps its pairing.
+6. Delete a non-active profile; confirm its key file is gone and every other profile still reconnects.
+7. Export a paired profile, import it on a second Flipper (first one off), and confirm the host connects to the second Flipper without pairing. Import the same file again and confirm it is refused as a duplicate MAC.
+8. Settings → Bluetooth → Unpair All Devices with more than five profiles: every `.bt_hid*.keys` file is removed and the profile list stays.
+
 ## Scripts
 
 * Run representative existing unmarked scripts: literal `$` and `#` strings, keyboard layout changes, `REPEAT`, held keys, USB/BLE IDs, media/mouse commands and delayed strings.

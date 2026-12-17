@@ -209,7 +209,9 @@ def main():
         objects.append(obj)
 
     exe = cache / ("render.exe" if os.name == "nt" else "render")
-    subprocess.run([cc, *map(str, objects), "-o", str(exe)], check=True)
+    # elements.c uses roundf: glibc keeps it in libm, the MSVC runtime does not
+    libm = [] if os.name == "nt" else ["-lm"]
+    subprocess.run([cc, *map(str, objects), "-o", str(exe), *libm], check=True)
 
     raw_dir = cache / "raw"
     shutil.rmtree(raw_dir, ignore_errors=True)

@@ -1,0 +1,6 @@
+REM DUCKY3
+REM Lock Phone - iPhone / iPad
+REM Locks the screen (Control+Command+Q).
+REM Undo: unlock the phone.
+DELAY 300
+CTRL GUI q

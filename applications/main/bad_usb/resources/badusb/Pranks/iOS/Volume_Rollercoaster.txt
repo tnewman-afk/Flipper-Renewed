@@ -3,7 +3,6 @@ REM Volume Rollercoaster - iPhone / iPad
 REM Best with music playing. Sweeps the volume up and down in waves,
 REM then leaves it at the top.
 REM Undo: turn the volume down.
-REM Not tested on an Apple device.
 DEFINE #WAVES 4
 
 VAR $wave = #WAVES

@@ -34,7 +34,7 @@ void bad_bt_devices_load(BadBtDevices* devices) {
                !flipper_format_read_uint32(file, "Connections", &device->connections, 1)) {
                 break;
             }
-            if(profile >= BAD_USB_BLE_PROFILE_COUNT) continue;
+            if(profile >= BAD_BT_PROFILE_ID_NONE) continue;
             device->profile = profile;
             strlcpy(device->name, furi_string_get_cstr(text), sizeof(device->name));
             devices->count++;

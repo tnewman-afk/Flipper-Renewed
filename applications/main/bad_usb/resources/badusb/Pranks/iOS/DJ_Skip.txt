@@ -2,7 +2,6 @@ REM DUCKY3
 REM DJ Skip - iPhone / iPad
 REM While music is playing, skips to the next track every few seconds.
 REM Undo: press Stop on the Flipper, or pick a song again.
-REM Not tested on an Apple device.
 DEFINE #SKIPS 8
 DEFINE #GAP 4000
 

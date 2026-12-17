@@ -3,7 +3,6 @@ REM App Carousel - iPhone / iPad
 REM Opens Safari, Calculator, Notes, Weather and Clock one after another
 REM through Spotlight, round and round, then returns to the home screen.
 REM Undo: nothing to undo.
-REM Not tested on an Apple device.
 DEFINE #ROUNDS 2
 DEFINE #GAP 1800
 

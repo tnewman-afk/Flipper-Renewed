@@ -1,16 +1,17 @@
 REM DUCKY3
 REM Rickroll - iPhone / iPad
-REM Opens Safari through Spotlight, loads the classic music video in a new
-REM tab and turns the volume all the way up.
-REM Undo: close the tab, turn the volume down.
+REM Opens Safari through Spotlight, loads the classic music video in the
+REM current tab and turns the volume all the way up.
+REM Undo: press back in Safari, turn the volume down.
 REM
 REM YouTube's mobile site starts videos muted, so this loads the desktop
 REM page (app=desktop): K plays it with sound. Stop is pressed first so K
 REM always means play.
-REM Not tested on an Apple device: based on iOS keyboard shortcuts and the
-REM bundled demo_ios script. Raise #WAIT and #LOAD on older devices.
+REM Run from a Flipper over Bluetooth on an iPhone. Raise #WAIT and #LOAD on
+REM older devices.
 DEFINE #URL https://www.youtube.com/watch?v=dQw4w9WgXcQ&app=desktop
 DEFINE #WAIT 1200
+DEFINE #OPEN 2500
 DEFINE #LOAD 7000
 DEFINE #PRESSES 20
 
@@ -22,10 +23,12 @@ DELAY 800
 STRING Safari
 DELAY 800
 ENTER
-DELAY #WAIT
-REM New tab: its address bar is ready for typing
-GUI t
+DELAY #OPEN
+REM Command+L: the address bar of the current tab
+GUI l
 DELAY 800
+GUI a
+DELAY 200
 STRINGLN #URL
 DELAY #LOAD
 MEDIA STOP

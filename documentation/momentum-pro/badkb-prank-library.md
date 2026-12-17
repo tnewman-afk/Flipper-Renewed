@@ -1,12 +1,13 @@
 # BadBT prank library
 
-The firmware ships 52 harmless prank scripts in `SD/badusb/Pranks`, one folder per target:
+The firmware ships 76 harmless prank scripts in `SD/badusb/Pranks`, one folder per target:
 
-* `Android/`
-* `Windows/`
-* `iOS/` (iPhone and iPad)
+* `Android/` (15)
+* `Windows/` (23)
+* `iOS/` (26, iPhone and iPad)
+* `Ghost_Texter/` (12, any device)
 
-They play music, change the volume, open web pages, show messages and move windows around. None of them deletes files, changes passwords, installs anything, sends messages or collects data, and every script says how to undo it.
+They play music, change the volume, open web pages, show messages and move windows around. None of them deletes files, changes passwords, installs anything or collects data, and every script says how to undo it. Only the Ghost_Texter scripts press Enter after typing, so in an open chat they send a message: see [Ghost Texter](#ghost-texter).
 
 Use them only on devices you own, or on a friend's device with their permission.
 
@@ -82,29 +83,47 @@ PowerShell one-liners escape `$` as `\$`, because DuckyScript 3 would otherwise 
 
 ## iPhone and iPad
 
-These are built from iOS hardware-keyboard shortcuts and the bundled `Demos/demo_ios.txt`:
+These use iOS hardware-keyboard shortcuts:
 
 * `GUI h`: home screen.
-* `GUI SPACE`: Spotlight, which is used to open apps by name.
-* `GUI t`: new Safari tab.
+* `GUI SPACE`: search, which is used to open apps by name.
+* `GUI l` then `GUI a`: Safari's address bar, with anything already in it selected so the new address replaces it. **iPhone Safari ignores `GUI t` (new tab)**, so pages load in the current tab.
 * `GUI n`: new note.
 * `GUI SHIFT 3`: screenshot.
-* Media keys: volume, play/pause and next track.
+* `CTRL GUI q`: lock the screen (works on iPhone too).
+* Media keys: volume, play/pause, next track and screen brightness. In the Camera app volume-up is the shutter.
 
-**None of them has been run on an Apple device yet.**
+| Script | What happens | Undo |
+| --- | --- | --- |
+| Rickroll | Safari, video plays with sound (desktop page, Stop then `k`), volume to max | Back, volume down |
+| YouTube_Roulette | Same, with one of six classic videos at random | Back, volume down |
+| Volume_Max, Play_Max_Volume, Silence, Volume_Rollercoaster, DJ_Skip | Same as Android, 16-step iOS volume | Volume |
+| Brightness_Max / Lights_Out | Screen brightness to max / min | Control Center |
+| Brightness_Rollercoaster | Fades dark and back three times, ends at max | Control Center |
+| Lock_Phone | Locks the screen | Unlock |
+| Go_Home | Cmd+H to the home screen | Reopen the app |
+| Photo_Bomb | Opens Camera and takes five photos with volume-up | Delete the photos |
+| Fake_Hacked | Green "iPhone HACKED" page with a counter, then "Just kidding" | Back |
+| Fake_Update | Never-ending "Installing iOS 99" page | Back |
+| Spotlight_Seance | Slowly types spooky questions into search, deleting each | — |
+| Countdown_Note | New note counting down from 10 to "BOOM!" ... "just kidding" | Delete the note |
+| Wiki_Rabbit_Hole | A new random Wikipedia article every few seconds | Back |
+| Hacker_Typer | hackertyper.net in Safari with random keys | Back |
+| Calculator_Hello | Calculator, cleared, 0.7734 | Clear |
+| Ghost_Note | New note with a slow spooky message | Delete the note |
+| App_Carousel | Safari, Calculator, Notes, Weather, Clock in turn | — |
+| Poltergeist | Random home / search / Calculator / volume blips, ends at home | — |
+| Screenshot_Surprise | Takes a screenshot | Delete it |
+| Safari_Zoom | Zooms the open Safari page all the way in | Cmd+0 |
+| iPad_Globe_Tour | Globe+C / Globe+N / Globe+A (iPadOS only), then home | — |
 
-| Script | What happens |
-| --- | --- |
-| Rickroll | Safari via Spotlight, new tab, video plays with sound (desktop page, Stop then `k`), volume to max |
-| Volume_Max, Play_Max_Volume, Silence, Volume_Rollercoaster, DJ_Skip | Same as Android, 16-step iOS volume |
-| Go_Home | Cmd+H to the home screen |
-| Hacker_Typer | hackertyper.net in a new Safari tab |
-| Calculator_Hello | Calculator via Spotlight, cleared, 0.7734 |
-| Ghost_Note | Notes via Spotlight, new note, spooky message |
-| App_Carousel | Safari, Calculator, Notes, Weather, Clock in turn via Spotlight |
-| Poltergeist | Random home / Spotlight / Calculator / volume blips, ends at home |
-| Screenshot_Surprise | Takes a screenshot |
-| iPad_Globe_Tour | Globe+C / Globe+N / Globe+A (iPadOS shortcuts), then home |
+Fake_Hacked and Fake_Update are built into the address itself (a `data:` URL), so nothing is downloaded. iPhone Safari opens such an address; Brave on Android searches for it instead.
+
+## Ghost Texter
+
+`Ghost_Texter/` has 12 scripts that type one silly message (Boo_Boo_Boo sends "boo" five times) and press **Enter**. In Messages, WhatsApp, Discord and most chat apps Enter sends, so the message goes to whoever the open chat is with. Open the chat yourself first; on someone else's phone only with their permission. They type plain ASCII, so the same files work on iPhone, Android and Windows.
+
+Poo_Poo_Head, Ghost, Pineapple_Pizza, Cheese (two messages), Cat_Takeover, Robot, Potato, Rickroll_Link, Squirrel, Little_Dance, Fart, Boo_Boo_Boo. Undo: delete or unsend the message.
 
 ## What was tested, and how
 
@@ -115,7 +134,7 @@ The Android and Windows scripts were also **replayed on real devices** with `tes
 * **Android:** `adb shell input`, using the key codes Android's `Generic.kl` assigns to the Flipper's HID usages.
 * **Windows:** SendInput with virtual keys and scan codes. Typing stops if a terminal, editor or the Claude window is in front.
 
-This shows what each host does with the keys. It does **not** exercise the Flipper's USB or Bluetooth HID link, so running from a Flipper remains **unverified** (see [hardware checks](hardware-checks.md)). Audible steps were tested with the device muted, and Rickroll's volume-up presses were left out of its replay. Volume-up itself was tested by Volume_Max.
+This shows what each host does with the keys. It does **not** exercise the Flipper's USB or Bluetooth HID link, so running the Android and Windows scripts from a Flipper remains **unverified** (see [hardware checks](hardware-checks.md)). Audible steps were tested with the device muted, and Rickroll's volume-up presses were left out of its replay. Volume-up itself was tested by Volume_Max.
 
 Android test device: Xiaomi 2509FPN0BC, HyperOS on Android 17, Brave as the default browser, over adb.
 
@@ -164,6 +183,24 @@ Windows test machine: Windows 11 Home, Firefox as the default browser.
 | High_Contrast | **Unverified**: Windows ignores injected keys for this accessibility shortcut, so only a real keyboard (or Flipper) can trigger it |
 | Lock_PC | **Not run**, to avoid locking the test machine |
 
+### iPhone, from a real Flipper
+
+The iOS scripts were run **from a Flipper Zero over Bluetooth** on the owner's iPhone. The Flipper was plugged into a PC only for control: `tests/momentum_pro/flipper_cli.py` uploads a script, opens BadBT with it and presses OK through the Flipper's command line, and the owner reported what the phone did.
+
+| iPhone script | Result |
+| --- | --- |
+| Go_Home | Left the open app for the home screen |
+| Lights_Out, Brightness_Max, Brightness_Rollercoaster | Dimmed fully, full brightness, three fades ending bright |
+| Lock_Phone | Locked |
+| Fake_Hacked, Fake_Update | Pages shown with their counters, once the scripts used `GUI l` (`GUI t` did nothing) and `GUI a` (text left in the address bar had broken the first try) |
+| Spotlight_Seance | Questions typed and cleared one by one |
+| Countdown_Note | New note with the countdown |
+| Photo_Bomb | Photos taken: keyboard volume-up fires the shutter |
+| All other iOS scripts and Ghost_Texter | Reported working by the owner; not watched one by one |
+| iPad_Globe_Tour | **Not tested**: needs an iPad |
+
+Dropped after testing, at the owner's request: Ice_Cream_Run (Apple Maps links opened a "no webpage" error) and Tab_Party, later Site_Tour (iPhone Safari cannot open new tabs from the keyboard, and the same-tab version did not work; the cause was not investigated).
+
 ## Replaying a script yourself
 
 ```sh
@@ -171,6 +208,7 @@ python tests/momentum_pro/badkb_tools.py                      # check every bund
 python tests/momentum_pro/badkb_replay.py dry Pranks/iOS/Rickroll.txt
 python tests/momentum_pro/badkb_replay.py android Pranks/Android/Volume_Max.txt
 python tests/momentum_pro/badkb_replay.py windows Pranks/Windows/Popup_Message.txt --skip-media VOLUME_UP
+python tests/momentum_pro/flipper_cli.py COM5 run /ext/badusb/Pranks/iOS/Go_Home.txt   # from a real Flipper
 ```
 
 On Windows the interpreter is built and run inside WSL (it needs `gcc`). `android` uses `adb` from `PATH`, `$ADB` or the Android SDK folder. `--skip-media` leaves out the named media keys, and `--speed 2` halves every delay.

@@ -1,0 +1,21 @@
+REM DUCKY3
+REM Fake Update - iPhone / iPad
+REM Opens Safari dressed up as a never-ending "iOS 99" update with a
+REM progress counter that crawls towards 100 and then starts again.
+REM Undo: press back in Safari.
+DEFINE #WAIT 1200
+DEFINE #OPEN 2500
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Safari
+DELAY 800
+ENTER
+DELAY #OPEN
+GUI l
+DELAY 800
+GUI a
+DELAY 200
+STRINGLN data:text/html,<title>Software Update</title><body style="background:black;color:white;font:20px sans-serif;text-align:center;padding-top:40vh"><p>Installing iOS 99...</p><p>Do not lock or turn off your iPhone.</p><h2 id=p>0</h2><script>let n=0;setInterval(()=>{n=n>98?0:n+1;p.textContent=n+' of 100'},700)</script>

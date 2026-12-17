@@ -22,8 +22,13 @@ void bad_usb_scene_confirm_unpair_on_enter(void* context) {
         bad_usb_scene_confirm_unpair_widget_callback,
         context);
 
+    FuriString* text = furi_string_alloc_printf(
+        "\e#Unpair all devices?\e#\nEvery phone or PC paired with \"%s\" must forget this "
+        "Flipper and pair again.",
+        bad_bt_app_profile_label(bad_usb, bad_usb->ble_profile));
     widget_add_text_box_element(
-        widget, 0, 0, 128, 64, AlignCenter, AlignTop, "\e#Unpair This Profile?\e#\n", false);
+        widget, 0, 0, 128, 52, AlignCenter, AlignTop, furi_string_get_cstr(text), false);
+    furi_string_free(text);
 
     view_dispatcher_switch_to_view(bad_usb->view_dispatcher, BadUsbAppViewWidget);
 }

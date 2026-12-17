@@ -1,0 +1,12 @@
+REM DUCKY3
+REM Lights Out - iPhone / iPad
+REM Turns the screen brightness all the way down, so the phone looks dead.
+REM Undo: raise the brightness in Control Center.
+DEFINE #PRESSES 20
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA BRIGHT_DOWN
+    DELAY 80
+    $left = ($left - 1)
+END_WHILE

@@ -1,0 +1,13 @@
+REM DUCKY3
+REM Brightness Max - iPhone / iPad
+REM Turns the screen brightness all the way up with the keyboard brightness
+REM keys.
+REM Undo: lower the brightness in Control Center.
+DEFINE #PRESSES 20
+
+VAR $left = #PRESSES
+WHILE ($left > 0)
+    MEDIA BRIGHT_UP
+    DELAY 80
+    $left = ($left - 1)
+END_WHILE

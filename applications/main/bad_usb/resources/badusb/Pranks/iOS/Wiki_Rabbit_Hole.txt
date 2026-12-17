@@ -1,0 +1,33 @@
+REM DUCKY3
+REM Wiki Rabbit Hole - iPhone / iPad
+REM Opens Safari and jumps to a new random Wikipedia article every
+REM few seconds.
+REM Undo: press back in Safari.
+DEFINE #WAIT 1200
+DEFINE #OPEN 2500
+DEFINE #JUMPS 8
+DEFINE #READ 5000
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Safari
+DELAY 800
+ENTER
+DELAY #OPEN
+GUI l
+DELAY 800
+GUI a
+DELAY 200
+VAR $left = #JUMPS
+WHILE ($left > 0)
+    STRINGLN https://en.wikipedia.org/wiki/Special:Random
+    DELAY #READ
+    GUI l
+    DELAY 600
+    GUI a
+    DELAY 200
+    $left = ($left - 1)
+END_WHILE
+ESCAPE

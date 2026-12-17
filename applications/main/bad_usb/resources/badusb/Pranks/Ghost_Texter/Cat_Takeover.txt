@@ -1,0 +1,8 @@
+REM DUCKY3
+REM Ghost Texter: Cat Takeover - any device
+REM Types a message into whatever text box is open and presses Enter. In a
+REM chat app (Messages, WhatsApp, Discord) that sends it, so open the chat
+REM first. Works on iPhone, Android and Windows.
+REM Undo: delete or unsend the message.
+DELAY 500
+STRINGLN This phone has been taken over by a cat. Meow.

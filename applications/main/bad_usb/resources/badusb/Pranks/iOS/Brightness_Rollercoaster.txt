@@ -1,0 +1,28 @@
+REM DUCKY3
+REM Brightness Rollercoaster - iPhone / iPad
+REM Fades the screen down to dark and back up to full, a few times, then
+REM leaves it at full brightness.
+REM Undo: set the brightness in Control Center.
+DEFINE #RIDES 3
+DEFINE #STEPS 16
+DEFINE #SPEED 90
+
+VAR $ride = #RIDES
+VAR $step = 0
+WHILE ($ride > 0)
+    $step = #STEPS
+    WHILE ($step > 0)
+        MEDIA BRIGHT_DOWN
+        DELAY #SPEED
+        $step = ($step - 1)
+    END_WHILE
+    DELAY 400
+    $step = #STEPS
+    WHILE ($step > 0)
+        MEDIA BRIGHT_UP
+        DELAY #SPEED
+        $step = ($step - 1)
+    END_WHILE
+    DELAY 400
+    $ride = ($ride - 1)
+END_WHILE

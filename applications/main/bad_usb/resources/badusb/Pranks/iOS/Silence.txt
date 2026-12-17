@@ -5,7 +5,6 @@ REM Handy to undo Volume Max or Rickroll.
 REM If nothing was playing, play/pause may start the last song instead:
 REM it is then silent, as the volume ends at zero.
 REM Undo: turn the volume up and press play.
-REM Not tested on an Apple device.
 MEDIA PLAY_PAUSE
 DELAY 400
 VAR $left = 20

@@ -15,8 +15,10 @@ void bad_usb_scene_config_ble_name_on_enter(void* context) {
     TextInput* text_input = bad_usb->text_input;
 
     strlcpy(
-        bad_usb->ble_name_buf, bad_usb->script_hid_cfg.ble.name, sizeof(bad_usb->ble_name_buf));
-    text_input_set_header_text(text_input, "Set BLE device name");
+        bad_usb->ble_name_buf,
+        bad_usb_profiles_active(bad_usb)->name,
+        sizeof(bad_usb->ble_name_buf));
+    text_input_set_header_text(text_input, "Name phones and PCs see");
 
     text_input_set_result_callback(
         text_input,
@@ -35,21 +37,15 @@ bool bad_usb_scene_config_ble_name_on_event(void* context, SceneManagerEvent eve
 
     if(event.type == SceneManagerEventTypeCustom) {
         consumed = true;
-        if(event.event == TextInputResultOk) {
-            const BadUsbHidApi* hid = bad_usb_hid_get_interface(bad_usb->interface);
-            // Apply to current script config
-            strlcpy(
-                bad_usb->script_hid_cfg.ble.name,
-                bad_usb->ble_name_buf,
-                sizeof(bad_usb->script_hid_cfg.ble.name));
-            hid->adjust_config(&bad_usb->script_hid_cfg);
-            // Set in user config to save in settings file
-            strlcpy(
-                bad_usb->user_hid_cfg.ble.name,
-                bad_usb->ble_name_buf,
-                sizeof(bad_usb->user_hid_cfg.ble.name));
+        const BadBtProfile* active = bad_usb_profiles_active(bad_usb);
+        if(event.event == TextInputResultOk && strcmp(active->name, bad_usb->ble_name_buf)) {
+            // Applied only from the confirm screen, which says what happens to paired devices
+            bad_usb->pending = *active;
+            strlcpy(bad_usb->pending.name, bad_usb->ble_name_buf, sizeof(bad_usb->pending.name));
+            bad_bt_app_confirm(bad_usb, BadUsbConfirmBleName);
+        } else {
+            scene_manager_previous_scene(bad_usb->scene_manager);
         }
-        scene_manager_previous_scene(bad_usb->scene_manager);
     }
     return consumed;
 }

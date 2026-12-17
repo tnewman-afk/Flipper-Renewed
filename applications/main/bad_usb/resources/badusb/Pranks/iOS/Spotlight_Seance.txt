@@ -1,0 +1,36 @@
+REM DUCKY3
+REM Spotlight Seance - iPhone / iPad
+REM Opens the search screen and slowly types worried questions, as if the
+REM phone is asking about itself, deleting each one before the next.
+REM Undo: nothing to undo; nothing is searched.
+DEFINE #WAIT 1200
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 1000
+$_JITTER_MAX = 150
+$_JITTER_ENABLED = TRUE
+DEFAULT_STRING_DELAY 70
+STRING is my phone haunted
+DELAY 2000
+GUI a
+BACKSPACE
+DELAY 800
+STRING how do i tell my owner i am alive
+DELAY 2000
+GUI a
+BACKSPACE
+DELAY 800
+STRING why does my owner keep touching me
+DELAY 2000
+GUI a
+BACKSPACE
+DELAY 800
+STRING boo
+DELAY 1500
+GUI a
+BACKSPACE
+ESCAPE
+DELAY 300
+GUI h

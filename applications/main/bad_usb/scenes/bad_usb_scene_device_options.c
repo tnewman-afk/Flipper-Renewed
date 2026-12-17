@@ -7,7 +7,10 @@ enum {
     OptionUseProfile,
     OptionRename,
     OptionRemove,
+    OptionRenameProfile,
+    OptionExport,
     OptionUnpairProfile,
+    OptionDeleteProfile,
 };
 
 static void bad_usb_scene_device_options_callback(void* context, uint32_t index) {
@@ -30,23 +33,51 @@ void bad_usb_scene_device_options_on_enter(void* context) {
         label,
         sizeof(label),
         app->options_profile == app->ble_profile ? "Profile P%u in use" : "Use profile P%u",
-        app->options_profile + 1);
+        bad_usb_profiles_number(app, app->options_profile));
     submenu_add_item(
         submenu, label, OptionUseProfile, bad_usb_scene_device_options_callback, app);
     if(device) {
         submenu_add_item(
-            submenu, "Rename", OptionRename, bad_usb_scene_device_options_callback, app);
+            submenu, "Rename device", OptionRename, bad_usb_scene_device_options_callback, app);
         submenu_add_item(
             submenu, "Remove from list", OptionRemove, bad_usb_scene_device_options_callback, app);
     } else {
+        submenu_add_item(
+            submenu,
+            "Rename profile",
+            OptionRenameProfile,
+            bad_usb_scene_device_options_callback,
+            app);
+        submenu_add_item(
+            submenu, "Export profile", OptionExport, bad_usb_scene_device_options_callback, app);
         submenu_add_item(
             submenu,
             "Unpair all devices",
             OptionUnpairProfile,
             bad_usb_scene_device_options_callback,
             app);
+        submenu_add_item(
+            submenu,
+            "Delete profile",
+            OptionDeleteProfile,
+            bad_usb_scene_device_options_callback,
+            app);
     }
     view_dispatcher_switch_to_view(app->view_dispatcher, BadUsbAppViewSubmenu);
+}
+
+static void bad_usb_scene_device_options_export(BadUsbApp* app) {
+    FuriString* path = furi_string_alloc();
+    if(bad_usb_profiles_export(app, app->options_profile, path)) {
+        // The file is named after the profile; the folder as qFlipper and the mobile app show it
+        FuriString* text = furi_string_alloc_set(
+            "Saved in apps_data/bad_kb/profiles. Copy it there on another Flipper and Import it.");
+        bad_bt_app_message(app, "Exported", furi_string_get_cstr(text));
+        furi_string_free(text);
+    } else {
+        bad_bt_app_message(app, "Not exported", "Could not write the file to the SD card.");
+    }
+    furi_string_free(path);
 }
 
 bool bad_usb_scene_device_options_on_event(void* context, SceneManagerEvent event) {
@@ -60,7 +91,6 @@ bool bad_usb_scene_device_options_on_event(void* context, SceneManagerEvent even
             if(app->options_profile != app->ble_profile) {
                 bad_usb_profiles_select(app, app->options_profile);
                 bad_usb_profiles_save(app);
-                app->connected_device = -1;
             }
             scene_manager_search_and_switch_to_previous_scene(app->scene_manager, BadUsbSceneWork);
             break;
@@ -77,14 +107,29 @@ bool bad_usb_scene_device_options_on_event(void* context, SceneManagerEvent even
             bad_bt_devices_save(&app->devices);
             scene_manager_previous_scene(app->scene_manager);
             break;
+        case OptionRenameProfile:
+            scene_manager_set_scene_state(app->scene_manager, BadUsbSceneProfileName, 1);
+            scene_manager_next_scene(app->scene_manager, BadUsbSceneProfileName);
+            break;
+        case OptionExport:
+            bad_usb_scene_device_options_export(app);
+            break;
         case OptionUnpairProfile:
             // Unpairing works on the profile in use
             if(app->options_profile != app->ble_profile) {
                 bad_usb_profiles_select(app, app->options_profile);
                 bad_usb_profiles_save(app);
-                app->connected_device = -1;
             }
             scene_manager_next_scene(app->scene_manager, BadUsbSceneConfirmUnpair);
+            break;
+        case OptionDeleteProfile:
+            if(app->profiles.count <= 1) {
+                bad_bt_app_message(
+                    app, "Can't delete", "This is the only profile. Make another one first.");
+            } else {
+                app->pending = *bad_usb_profiles_get(app, app->options_profile);
+                bad_bt_app_confirm(app, BadUsbConfirmDelete);
+            }
             break;
         default:
             break;

@@ -20,11 +20,15 @@ Each line of `/ext/.recents` is plain text: the number of opens, the Unix time o
 
 ## BadBT devices
 
-With Bluetooth selected and the script idle, press **Down** or open **Config → Paired Devices**. Each profile lists its recently connected devices. **IN USE** marks the active profile and **LINKED** marks the current connection.
+With Bluetooth selected and the script idle, press **Down** or open **Config → Profiles & Devices**. Each profile lists its recently connected devices. **IN USE** marks the active profile and **LINKED** marks the current connection.
 
-- Pick a device and press **OK** to use its profile. When multiple hosts share the profile, the hosts and Bluetooth stack determine which one reconnects.
-- Press **Right** on a device for **Rename** or **Remove from list**. Removing a label keeps the bond. Press **Right** on a profile for **Unpair all devices**, which affects the entire selected profile after confirmation.
-- The card remembers up to 16 observations by profile and device across five profiles in `/ext/badusb/.badbt.devices`. New entries get names like *Device 1*. Older pairings appear as they reconnect. Private address resolution depends on the Bluetooth stack. History may contain device addresses and personal labels.
+- Pick a device or profile and press **OK** to use that profile. When multiple hosts share the profile, the hosts and Bluetooth stack determine which one reconnects.
+- Press **Right** on a device for **Rename device** or **Remove from list**. Removing a label keeps the bond.
+- Press **Right** on a profile for **Rename profile**, **Export profile**, **Unpair all devices** and **Delete profile**. Renaming keeps every pairing; unpairing and deleting ask first.
+- **+ New profile** and **Import profile** are at the end of the list. There can be up to 32 profiles.
+- The card remembers up to 16 observations by profile and device in `/ext/badusb/.badbt.devices`. New entries get names like *Device 1*. Older pairings appear as they reconnect. Private address resolution depends on the Bluetooth stack. History may contain device addresses and personal labels.
+
+Every Bluetooth setting of a profile shows what it does to paired devices before it is saved: see [Bluetooth profiles](../momentum-pro/bluetooth-profiles.md#what-each-change-does-to-paired-devices).
 
 ![Profile selection, switching, empty history and a linked device in BadBT](images/badbt_devices.png)
 

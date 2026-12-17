@@ -2,17 +2,23 @@
 #include "host_scene.h"
 #include "host_view.h"
 #include "applications/main/bad_usb/helpers/bad_bt_devices.c"
+#include "applications/main/bad_usb/helpers/bad_bt_profile_list.c"
 #include "applications/main/bad_usb/views/bad_bt_devices_view.c"
 
 #define DAY 86400U
 
-static const char labels[BAD_BT_PROFILE_COUNT][BAD_BT_PROFILE_LABEL_LEN] = {
-    "BadBT Rnwd",
-    "BadBT P2 Rnwd",
-    "Keyboard K380",
-    "BadBT P4 Rnwd",
-    "BadBT P5 Rnwd",
-};
+static BadBtProfileList profiles_list;
+static const BadBtProfileList* profiles(void) {
+    static const char* const labels[] = {
+        "Wifi", "Rsa", "Keyboard K380", "Derrywilligan", "BadKB P5 Uenty"};
+    memset(&profiles_list, 0, sizeof(profiles_list));
+    for(uint8_t i = 0; i < COUNT_OF(labels); i++) {
+        BadBtProfile p = {.id = i};
+        strcpy(p.label, labels[i]);
+        bad_bt_profile_list_add(&profiles_list, &p);
+    }
+    return &profiles_list;
+}
 
 static BadBtDevicesView* fixture(BadBtDevices* devices, uint32_t now) {
     static BadBtDevicesView* view = NULL;
@@ -39,7 +45,7 @@ static void on_action(BadBtDevicesAction action, uint8_t profile, int device, vo
         last, sizeof(last), "%s P%u device %d", action ? "options" : "choose", profile + 1, device);
 }
 
-HOST_SCENE(badbt_devices, 6) {
+HOST_SCENE(badbt_devices, 8) {
     BadBtDevices devices;
     const uint32_t now = 1765800000;
     BadBtDevicesView* view = fixture(&devices, now);
@@ -48,35 +54,52 @@ HOST_SCENE(badbt_devices, 6) {
     last[0] = '\0';
     switch(state) {
     case 0: /* P1 in use, its phone connected */
-        bad_bt_devices_view_update(view, &devices, labels, 0, 1, now);
+        bad_bt_devices_view_update(view, &devices, profiles(), 0, 1, now);
         bad_bt_devices_view_select(view, 0, -1);
         break;
     case 1: /* Down to the long-named phone */
-        bad_bt_devices_view_update(view, &devices, labels, 0, 1, now);
+        bad_bt_devices_view_update(view, &devices, profiles(), 0, 1, now);
         bad_bt_devices_view_select(view, 0, -1);
         host_view_press(v, InputKeyDown);
         host_view_press(v, InputKeyDown);
         break;
     case 2: /* Scrolled to P3's devices, OK picks the Mac */
-        bad_bt_devices_view_update(view, &devices, labels, 0, -1, now);
+        bad_bt_devices_view_update(view, &devices, profiles(), 0, -1, now);
         bad_bt_devices_view_select(view, 0, -1);
         for(int i = 0; i < 5; i++)
             host_view_press(v, InputKeyDown);
         host_view_press(v, InputKeyOk);
         break;
     case 3: /* Up from the top wraps to the last profile; Right asks for options */
-        bad_bt_devices_view_update(view, &devices, labels, 2, 3, now);
+        bad_bt_devices_view_update(view, &devices, profiles(), 2, 3, now);
         bad_bt_devices_view_select(view, 0, -1);
         host_view_press(v, InputKeyUp);
         host_view_press(v, InputKeyRight);
         break;
     case 4: /* Nothing paired yet */
         memset(&devices, 0, sizeof(devices));
-        bad_bt_devices_view_update(view, &devices, labels, 0, -1, now);
+        bad_bt_devices_view_update(view, &devices, profiles(), 0, -1, now);
         bad_bt_devices_view_select(view, 0, -1);
         break;
+    case 6: /* The end of the list: new and import */
+        bad_bt_devices_view_update(view, &devices, profiles(), 1, -1, now);
+        bad_bt_devices_view_select(view, 0, -1);
+        host_view_press(v, InputKeyUp);
+        host_view_press(v, InputKeyUp);
+        break;
+    case 7: /* Twelve profiles: two-digit chips */
+        profiles();
+        for(uint8_t i = 5; i < 12; i++) {
+            BadBtProfile p = {.id = i};
+            snprintf(p.label, sizeof(p.label), "Profile %u", i + 1);
+            bad_bt_profile_list_add(&profiles_list, &p);
+        }
+        memset(&devices, 0, sizeof(devices));
+        bad_bt_devices_view_update(view, &devices, &profiles_list, 11, -1, now);
+        bad_bt_devices_view_select(view, 11, BAD_BT_ROW_PROFILE);
+        break;
     default: /* P3 in use and its TV linked */
-        bad_bt_devices_view_update(view, &devices, labels, 2, 3, now);
+        bad_bt_devices_view_update(view, &devices, profiles(), 2, 3, now);
         bad_bt_devices_view_select(view, 2, 3);
         break;
     }

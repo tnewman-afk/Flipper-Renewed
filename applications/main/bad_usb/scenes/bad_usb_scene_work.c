@@ -14,7 +14,9 @@ static void bad_usb_scene_work_update_target(BadUsbApp* app) {
     const char* device = app->connected_device >= 0 ?
                              app->devices.devices[app->connected_device].name :
                              NULL;
-    bad_usb_view_set_ble_target(app->bad_usb_view, app->ble_profile, device);
+    // The view shows P1, P2... by position in the list
+    bad_usb_view_set_ble_target(
+        app->bad_usb_view, bad_usb_profiles_number(app, app->ble_profile) - 1, device);
 }
 
 bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {

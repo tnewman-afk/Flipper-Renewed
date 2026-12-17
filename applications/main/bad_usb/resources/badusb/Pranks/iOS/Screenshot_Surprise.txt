@@ -3,5 +3,4 @@ REM Screenshot Surprise - iPhone / iPad
 REM Takes a screenshot of whatever is on screen (Cmd+Shift+3). It lands in
 REM Photos. Harmless, but slightly confusing to find later.
 REM Undo: delete the screenshot from Photos.
-REM Not tested on an Apple device.
 GUI SHIFT 3

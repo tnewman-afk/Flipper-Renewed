@@ -269,6 +269,8 @@ static void storage_cli_write(PipeSide* pipe, FuriString* path, FuriString* args
     furi_record_close(RECORD_STORAGE);
 }
 
+#define STORAGE_CLI_READ_CHUNK_MAX ((size_t)16 * 1024)
+
 static void storage_cli_read_chunks(PipeSide* pipe, FuriString* path, FuriString* args) {
     UNUSED(pipe);
     Storage* api = furi_record_open(RECORD_STORAGE);
@@ -278,6 +280,15 @@ static void storage_cli_read_chunks(PipeSide* pipe, FuriString* path, FuriString
     if(strint_to_uint32(furi_string_get_cstr(args), NULL, &buffer_size, 10) !=
        StrintParseNoError) {
         storage_cli_print_usage();
+    } else if(
+        buffer_size > STORAGE_CLI_READ_CHUNK_MAX ||
+        buffer_size > memmgr_heap_get_max_free_block() / 2) {
+        // The whole chunk is allocated at once; a large one used to run the heap dry while
+        // the data was being sent and crash the Flipper with "out of memory"
+        printf(
+            "Chunk of %lu bytes is too big: use %u or less\r\n",
+            buffer_size,
+            (unsigned)MIN(STORAGE_CLI_READ_CHUNK_MAX, memmgr_heap_get_max_free_block() / 2));
     } else if(storage_file_open(file, furi_string_get_cstr(path), FSAM_READ, FSOM_OPEN_EXISTING)) {
         uint64_t file_size = storage_file_size(file);
 

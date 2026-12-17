@@ -1,64 +1,92 @@
-# BadKB Bluetooth profiles
+# BadBT Bluetooth profiles
 
-## What a profile remembers
+## What a profile is
 
-There are five slots, selected with **Config → Connection → BLE → BLE Profile**. Each slot has its own advertised device name, Bluetooth MAC address, Persist Pairing option, pairing security method, Bluetooth root security keys and host bond database. The last selected slot survives closing BadKB and restarting the device.
+A profile is one Bluetooth keyboard identity. It has:
 
-A profile is an identity and bond collection, not an additional radio. Only one is active at a time. A slot can remember hosts up to the existing STM32 radio-stack bonding capacity; this change does not raise that capacity or add simultaneous connections.
+* **A name on the Flipper** (its label), shown in BadBT's lists.
+* **A Bluetooth name**, which phones and computers see.
+* **A MAC address**, which is how phones and computers recognise it.
+* **Persist Pairing** and **Pairing Mode** settings.
+* **Its own pairing keys**: the root security keys and every device it has paired with.
 
-## First setup
+Only one profile is in use at a time. A profile can remember hosts up to the STM32 radio stack's bonding capacity. You can have up to 32 profiles.
 
-1. Choose a script in Bad KB. Open Config with the left button while the script is idle.
-2. Set Connection to BLE and select Profile 1.
-3. Set Device Name to a meaningful name, for example `Thomas Desktop`.
-4. Leave its default MAC or enter your specified address. Keep addresses distinct across profiles so the host can distinguish the identities.
-5. Keep Persist Pairing ON to reconnect without pairing again. Select a pairing method supported by your host.
-6. Return to the work screen. Pair this keyboard in the host's Bluetooth settings and complete any requested confirmation or PIN entry.
-7. Repeat for Profile 2, for example with `Thomas Laptop` and a different host.
+## Managing profiles
 
-Config changes are saved when leaving Config and when closing BadKB. Use Back to leave settings before powering off. Storage requires an SD card.
+Open BadBT, choose a script, press **Left** for Config, set Connection to BLE and pick **Profiles & Devices** (or press **Down** on the script screen). The list shows every profile (P1, P2, … with the one in use filled in) and the devices each has connected to.
 
-## Switching
+* **OK** on a profile or device: use that profile.
+* **Right** on a profile: Use, **Rename profile**, **Export profile**, **Unpair all devices**, **Delete profile**.
+* **Right** on a device: Use its profile, Rename device, Remove from list.
+* **+ New profile** at the bottom: name it, and it gets a fresh MAC address and no pairings.
+* **Import profile**: add a profile exported from this or another Flipper.
 
-While idle, open Config, select the other BLE Profile and return to the work screen. BadKB closes the previous HID worker before showing Config; returning starts a new BLE identity with that profile's bond file. The old connection ends, and the selected profile reconnects or advertises. Profiles retain their own settings and pairings when you switch away.
+In Config, **Profile** switches between profiles, and the Bluetooth settings below it edit the profile in use.
 
-Profile selection replaces a script's temporary BLE identity override with the selected saved identity. Opening a different script can apply its own first-line `BLE_ID`/`BT_ID` override again. Such script directives do not automatically modify the stored profile. A host may require fresh pairing if a script uses a different MAC.
+## What each change does to paired devices
 
-## Migration and storage
+Nothing is saved until you confirm. Every change first shows a screen saying what happens to the devices paired with that profile:
 
-Existing upstream settings and pairings become Profile 1. Its original bond-file path is reused, so no key-file copying is required. Profiles 2–5 initially get distinct derived MACs and names (`BadKB P2 …` etc.). Resetting BLE defaults also derives defaults for the selected slot.
+| Change | Paired devices |
+| --- | --- |
+| Rename profile | Stay paired. Only the name on the Flipper changes. |
+| Bluetooth Name | Stay paired. Some phones keep showing the old name until they reconnect. |
+| Persist Pairing ON/OFF | Stay paired. While it is OFF, new devices that pair are not remembered. |
+| Pairing Mode | Stay paired. Switching from YesNo (no PIN) to a PIN mode asks for a stronger link, so devices that paired without a PIN may ask to pair again. |
+| MAC Address, Randomize MAC Address | **Unpaired.** A new MAC is a new device to every host: each must forget the Flipper and pair again. The button says **Unpair**. |
+| Restore BLE Defaults | Unpaired if the MAC changes (it returns to the derived default); otherwise as for the name. |
+| Unpair all devices / Remove BLE Pairing | **Unpaired**, on purpose. Name, MAC and settings stay. |
+| Delete profile | Its pairing keys are erased; its devices must forget the Flipper. The last profile cannot be deleted. |
+| Switching profiles, creating or deleting other profiles | No effect on any profile's pairings. |
+
+Why: a host stores its bond under the Flipper's MAC address, and the Flipper keeps each profile's keys in a file named by the profile's fixed id. Names and labels are not part of a bond. The pairing-mode row follows from the Bluetooth security request the Flipper sends; how each host reacts to it has not been checked on hardware (see [hardware checks](hardware-checks.md)).
+
+## Moving a profile to another Flipper
+
+**Export profile** writes one file to `apps_data/bad_kb/profiles/<label>.badbt`. It holds everything the profile needs: the label, Bluetooth name, MAC, Persist Pairing, Pairing Mode, the whole pairing-key file and the names of its devices.
+
+1. Copy the file (qFlipper, the mobile app or the SD card) into `apps_data/bad_kb/profiles/` on the other Flipper.
+2. There, open **Profiles & Devices → Import profile** and pick it.
+
+The imported profile connects to the same phones and computers without pairing again. Both Flippers then have the same identity: keep only one of them on at a time, or a host may connect to either.
+
+**Keep export files private.** Anyone with one can connect to the profile's paired hosts as a keyboard.
+
+Import refuses a file whose MAC is already used by a profile on this Flipper; delete that profile first to replace it. Export files are text (Flipper Format): `Filetype: Flipper Renewed BadBT Profile`, `Version: 1`, then `Label`, `Name`, `MAC`, `Bonding`, `Pairing`, `Keys size`, the key file as `Keys` hex lines of 32 bytes, and `Devices` followed by each device's `Address`, `Device` (name), `First seen`, `Last seen` and `Connections`.
+
+## Storage and upgrading
 
 | Data | SD location |
 | --- | --- |
-| Profile settings and selected slot | `/badusb/.badkb.profiles` |
-| Existing/global settings | `/badusb/.badkb.settings` |
-| Profile 1 bonds, original upstream path | `/apps_data/bad_kb/.bt_hid.keys` |
-| Profile 2 bonds | `/apps_data/bad_kb/.bt_hid.2.keys` |
-| Profile 3 bonds | `/apps_data/bad_kb/.bt_hid.3.keys` |
-| Profile 4 bonds | `/apps_data/bad_kb/.bt_hid.4.keys` |
-| Profile 5 bonds | `/apps_data/bad_kb/.bt_hid.5.keys` |
+| Profile list, profile in use | `/badusb/.badbt.profiles` |
+| Pairing keys of the profile with Id 0 | `/apps_data/bad_kb/.bt_hid.keys` |
+| Pairing keys of the profile with Id N | `/apps_data/bad_kb/.bt_hid.<N+1>.keys` |
+| Devices each profile has connected to | `/badusb/.badbt.devices` |
+| Exports | `/apps_data/bad_kb/profiles/*.badbt` |
+| Global settings (layout, USB) and a copy of the Id 0 profile's BLE settings | `/badusb/.badkb.settings` |
 
-The legacy settings file keeps Profile 1's BLE settings for rollback compatibility. USB settings and keyboard layout remain global. Normal Flipper mobile-app pairing uses its existing separate serial-profile key file.
+A profile's Id never changes, so renaming, reordering, creating or deleting profiles never moves anyone's keys. A new profile takes the lowest free Id and starts with its key file removed.
 
-The profile settings are written to a complete `.tmp` file before replacing the previous file. SD replacement is not a power-loss transaction. Keep backups of both folders before installing or experimenting with firmware.
+**Upgrading from five fixed slots.** The first time this firmware opens BadBT, it reads `/badusb/.badkb.profiles` (the five-slot file) and the BadUSB settings exactly as earlier firmware did, and makes profiles with Ids 0–4. They keep their names, MACs, settings and key files (`.bt_hid.keys`, `.bt_hid.2.keys` … `.bt_hid.5.keys`), so nothing has to pair again. Each profile's derived default name and MAC are written out explicitly. The five-slot file is left untouched, as a fallback for older firmware.
 
-## Removing pairings
+This migration was checked on a real Flipper with five profiles: names, MACs and settings came across unchanged, every key file stayed byte-for-byte identical, and the iPhone paired with the profile in use reconnected and ran a script without pairing again.
 
-Select the slot, choose **Remove BLE Pairing**, and confirm **Unpair This Profile?**. It clears all hosts bonded to that slot and regenerates its root keys. It preserves the slot's name and MAC, other slots' pairings, and normal Flipper mobile-app bonds. To reconnect the affected host, forget the keyboard on the host and pair again.
+The profile list is written to a complete `.tmp` file and then renamed over the old one. If the list cannot be read, it is copied to `.badbt.profiles.damaged` before anything is saved over it. SD replacement is not a power-loss transaction: keep backups of `/badusb` and `/apps_data/bad_kb`.
 
-Turning Persist Pairing OFF prevents new persistent bonding; it does not erase already stored bonds. Use Remove BLE Pairing to clear them.
+## Unpair everything
 
-The system-wide **Settings → Bluetooth → Unpair All Devices** removes bonds from all five BadKB profiles as well as the normal serial identity and the existing app stores. Profile names, MACs and settings remain saved.
+**Settings → Bluetooth → Unpair All Devices** removes the normal Flipper pairing, the other apps' stores, and every BadBT profile's key file, however many profiles there are. Profile names, MACs and settings stay.
 
-Changing a paired identity's MAC is not a way to retain a host's old connection: the host sees a new identity and may need pairing again. Randomise MAC only when you intend that change.
+## Scripts with their own identity
+
+A script's first-line `BLE_ID`/`BT_ID` sets a temporary name and MAC for that script only; it never changes a saved profile. Choosing a profile replaces the temporary identity. A host may need fresh pairing if a script uses a different MAC.
 
 ## Troubleshooting
 
-* **It reconnects to an unexpected host:** inspect the selected slot, its MAC and stored bonds. More than one remembered host may compete to reconnect. Forget unwanted host bonds or dedicate a slot to each host.
-* **Name appears unchanged on the host:** the host may cache the advertised name for a MAC. Refresh its Bluetooth list; if necessary forget and pair the relevant profile again.
-* **Settings disappear after reboot:** check the SD card is mounted and writable, leave Config before powering off, and inspect `.badkb.profiles`.
-* **Pairing stopped after a MAC change:** forget the old identity on the host, then pair using the current slot.
-* **New/missing/corrupt bond file:** the firmware clears previous SRAM bonds and creates fresh root keys. It will not reuse another profile's in-memory bonds. Re-pair this slot.
-* **Only a FAP was installed:** install the full Momentum Pro firmware package; the bond-store and queue fixes are in the Bluetooth service.
-
-Physical pairing/reconnect behaviour is pending the acceptance checks in `hardware-checks.md`. Host bond-store tests and firmware compilation do not substitute for radio testing.
+* **It reconnects to an unexpected host:** check which profile is in use. More than one remembered host may compete to reconnect; dedicate a profile to each host.
+* **Name appears unchanged on the host:** hosts cache the name for a MAC. Refresh the host's Bluetooth list, or forget and pair again.
+* **Pairing stopped after a MAC change:** expected. Forget the old entry on the host, then pair again.
+* **Imported profile does not connect:** make sure the exporting Flipper is off, and that the import file came from firmware with the same radio stack.
+* **Missing or corrupt key file:** the profile starts with fresh root keys and no pairings. Pair again.
+* **Only a FAP was installed:** install the full firmware package; the bond-store fixes and Unpair All are in the firmware.

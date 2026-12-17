@@ -1,0 +1,14 @@
+REM DUCKY3
+REM Ghost Texter: Boo Boo Boo - any device
+REM Sends "boo" five times in a row, a second apart. In a chat app
+REM (Messages, WhatsApp, Discord) Enter sends, so open the chat first.
+REM Works on iPhone, Android and Windows.
+REM Undo: delete or unsend the messages.
+DEFINE #TIMES 5
+DELAY 500
+VAR $left = #TIMES
+WHILE ($left > 0)
+    STRINGLN boo
+    DELAY 1000
+    $left = ($left - 1)
+END_WHILE

@@ -2,7 +2,6 @@ REM DUCKY3
 REM Volume Max - iPhone / iPad
 REM Turns the media volume all the way up (iOS has 16 steps).
 REM Undo: press the volume-down button.
-REM Not tested on an Apple device.
 DEFINE #PRESSES 20
 
 VAR $left = #PRESSES

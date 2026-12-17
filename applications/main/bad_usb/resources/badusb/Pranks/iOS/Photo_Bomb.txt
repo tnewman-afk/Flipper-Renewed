@@ -1,0 +1,22 @@
+REM DUCKY3
+REM Photo Bomb - iPhone / iPad
+REM Opens the Camera and presses volume-up a few times, which is the
+REM camera's shutter button, so it snaps a burst of surprise photos.
+REM Undo: delete the photos in Photos, turn the volume back down.
+DEFINE #WAIT 1200
+DEFINE #SHOTS 5
+
+GUI h
+DELAY #WAIT
+GUI SPACE
+DELAY 800
+STRING Camera
+DELAY 800
+ENTER
+DELAY 2500
+VAR $left = #SHOTS
+WHILE ($left > 0)
+    MEDIA VOLUME_UP
+    DELAY 900
+    $left = ($left - 1)
+END_WHILE

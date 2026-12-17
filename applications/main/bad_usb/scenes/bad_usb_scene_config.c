@@ -38,19 +38,16 @@ void bad_usb_scene_config_connection_callback(VariableItem* item) {
 
 void bad_usb_scene_config_ble_persist_pairing_callback(VariableItem* item) {
     BadUsbApp* bad_usb = variable_item_get_context(item);
-    bool value = variable_item_get_current_value_index(item);
-    const BadUsbHidApi* hid = bad_usb_hid_get_interface(bad_usb->interface);
-    // Apply to current script config
-    bad_usb->script_hid_cfg.ble.bonding = value;
-    hid->adjust_config(&bad_usb->script_hid_cfg);
-    // Set in user config to save in settings file
-    bad_usb->user_hid_cfg.ble.bonding = value;
-    variable_item_set_current_value_text(item, value ? "ON" : "OFF");
+    // Nothing changes until the confirm screen says what it does to paired devices
+    bad_usb->pending = *bad_usb_profiles_active(bad_usb);
+    bad_usb->pending.bonding = variable_item_get_current_value_index(item);
+    view_dispatcher_send_custom_event(bad_usb->view_dispatcher, ConfigIndexBlePersistPairing);
 }
 
 static void bad_usb_scene_config_ble_profile_callback(VariableItem* item) {
     BadUsbApp* app = variable_item_get_context(item);
-    bad_usb_profiles_select(app, variable_item_get_current_value_index(item));
+    const uint8_t index = variable_item_get_current_value_index(item);
+    if(index < app->profiles.count) bad_usb_profiles_select(app, app->profiles.items[index].id);
     view_dispatcher_send_custom_event(app->view_dispatcher, ConfigIndexBleProfile);
 }
 
@@ -61,14 +58,9 @@ const char* const ble_pairing_mode_names[GapPairingCount] = {
 };
 void bad_usb_scene_config_ble_pairing_mode_callback(VariableItem* item) {
     BadUsbApp* bad_usb = variable_item_get_context(item);
-    uint8_t index = variable_item_get_current_value_index(item);
-    const BadUsbHidApi* hid = bad_usb_hid_get_interface(bad_usb->interface);
-    // Apply to current script config
-    bad_usb->script_hid_cfg.ble.pairing = index;
-    hid->adjust_config(&bad_usb->script_hid_cfg);
-    // Set in user config to save in settings file
-    bad_usb->user_hid_cfg.ble.pairing = index;
-    variable_item_set_current_value_text(item, ble_pairing_mode_names[index]);
+    bad_usb->pending = *bad_usb_profiles_active(bad_usb);
+    bad_usb->pending.pairing = variable_item_get_current_value_index(item);
+    view_dispatcher_send_custom_event(bad_usb->view_dispatcher, ConfigIndexBlePairingMode);
 }
 
 void bad_usb_scene_config_select_callback(void* context, uint32_t index) {
@@ -92,18 +84,22 @@ static void draw_menu(BadUsbApp* bad_usb) {
         item, bad_usb->interface == BadUsbHidInterfaceBle ? "BLE" : "USB");
 
     if(bad_usb->interface == BadUsbHidInterfaceBle) {
-        BleProfileHidExtParams* ble_hid_cfg = &bad_usb->script_hid_cfg.ble;
+        // The saved profile, not a script's temporary BLE_ID identity
+        const BadBtProfile* profile = bad_usb_profiles_active(bad_usb);
+        BleProfileHidExtParams ble;
+        bad_usb_profile_to_ble(profile, &ble);
+        BleProfileHidExtParams* ble_hid_cfg = &ble;
         item = variable_item_list_add(
             var_item_list,
-            "BLE Profile",
-            BAD_USB_BLE_PROFILE_COUNT,
+            "Profile",
+            bad_usb->profiles.count,
             bad_usb_scene_config_ble_profile_callback,
             bad_usb);
-        variable_item_set_current_value_index(item, bad_usb->ble_profile);
-        static const char* const names[] = {"1", "2", "3", "4", "5"};
-        variable_item_set_current_value_text(item, names[bad_usb->ble_profile]);
+        variable_item_set_current_value_index(
+            item, bad_usb_profiles_number(bad_usb, bad_usb->ble_profile) - 1);
+        variable_item_set_current_value_text(item, profile->label);
 
-        item = variable_item_list_add(var_item_list, "Paired Devices", 0, NULL, NULL);
+        item = variable_item_list_add(var_item_list, "Profiles & Devices", 0, NULL, NULL);
         variable_item_set_current_value_text(item, ">");
 
         item = variable_item_list_add(
@@ -124,9 +120,9 @@ static void draw_menu(BadUsbApp* bad_usb) {
         variable_item_set_current_value_index(item, ble_hid_cfg->pairing);
         variable_item_set_current_value_text(item, ble_pairing_mode_names[ble_hid_cfg->pairing]);
 
-        variable_item_list_add(var_item_list, "Set Device Name", 0, NULL, NULL);
+        variable_item_list_add(var_item_list, "Bluetooth Name", 0, NULL, NULL);
 
-        variable_item_list_add(var_item_list, "Set MAC Address", 0, NULL, NULL);
+        variable_item_list_add(var_item_list, "MAC Address", 0, NULL, NULL);
 
         variable_item_list_add(var_item_list, "Randomize MAC Address", 0, NULL, NULL);
 
@@ -182,7 +178,7 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
             break;
         }
         if(bad_usb->interface == BadUsbHidInterfaceBle) {
-            uint8_t previous_mac[GAP_MAC_ADDR_SIZE];
+            BadBtProfile* active = bad_usb_profiles_active(bad_usb);
             switch(event.event) {
             case ConfigIndexBleProfile:
                 draw_menu(bad_usb);
@@ -193,6 +189,12 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
                 scene_manager_set_scene_state(bad_usb->scene_manager, BadUsbSceneDevices, 0);
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDevices);
                 break;
+            case ConfigIndexBlePersistPairing:
+                bad_bt_app_confirm(bad_usb, BadUsbConfirmBonding);
+                break;
+            case ConfigIndexBlePairingMode:
+                bad_bt_app_confirm(bad_usb, BadUsbConfirmPairing);
+                break;
             case ConfigIndexBleSetDeviceName:
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleName);
                 break;
@@ -200,38 +202,23 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleMac);
                 break;
             case ConfigIndexBleRandomizeMacAddress:
-                memcpy(previous_mac, bad_usb->script_hid_cfg.ble.mac, sizeof(previous_mac));
-                // Apply to current script config
-                furi_hal_random_fill_buf(
-                    bad_usb->script_hid_cfg.ble.mac, sizeof(bad_usb->script_hid_cfg.ble.mac));
-                bad_usb->script_hid_cfg.ble.mac[sizeof(bad_usb->script_hid_cfg.ble.mac) - 1] |=
-                    0b11 << 6; // Set 2 MSB for Random Static Address
-                hid->adjust_config(&bad_usb->script_hid_cfg);
-                // Set in user config to save in settings file
-                memcpy(
-                    bad_usb->user_hid_cfg.ble.mac,
-                    bad_usb->script_hid_cfg.ble.mac,
-                    sizeof(bad_usb->user_hid_cfg.ble.mac));
-                bad_bt_app_check_identity(bad_usb, previous_mac);
-                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDone);
+                bad_usb->pending = *active;
+                furi_hal_random_fill_buf(bad_usb->pending.mac, sizeof(bad_usb->pending.mac));
+                // Set 2 MSB for Random Static Address
+                bad_usb->pending.mac[sizeof(bad_usb->pending.mac) - 1] |= 0b11 << 6;
+                bad_bt_app_confirm(bad_usb, BadUsbConfirmRandomMac);
                 break;
-            case ConfigIndexBleRestoreDefaults:
-                memcpy(previous_mac, bad_usb->script_hid_cfg.ble.mac, sizeof(previous_mac));
-                // Apply to current script config
-                bad_usb->script_hid_cfg.ble.name[0] = '\0';
-                memset(
-                    bad_usb->script_hid_cfg.ble.mac, 0, sizeof(bad_usb->script_hid_cfg.ble.mac));
-                bad_usb->script_hid_cfg.ble.bonding = true;
-                bad_usb->script_hid_cfg.ble.pairing = GapPairingPinCodeVerifyYesNo;
-                hid->adjust_config(&bad_usb->script_hid_cfg);
-                // Set in user config to save in settings file
-                memcpy(
-                    &bad_usb->user_hid_cfg.ble,
-                    &bad_usb->script_hid_cfg.ble,
-                    sizeof(bad_usb->user_hid_cfg.ble));
-                bad_bt_app_check_identity(bad_usb, previous_mac);
-                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDone);
+            case ConfigIndexBleRestoreDefaults: {
+                // The name and MAC this profile's id derives; its label stays
+                BadUsbHidConfig defaults = {.ble_profile = active->id};
+                defaults.ble.bonding = true;
+                defaults.ble.pairing = GapPairingPinCodeVerifyYesNo;
+                hid->adjust_config(&defaults);
+                bad_usb->pending = *active;
+                bad_usb_profile_from_ble(&bad_usb->pending, &defaults.ble);
+                bad_bt_app_confirm(bad_usb, BadUsbConfirmDefaults);
                 break;
+            }
             case ConfigIndexBleRemovePairing:
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfirmUnpair);
                 break;
