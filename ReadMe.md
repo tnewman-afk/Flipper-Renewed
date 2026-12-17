@@ -96,7 +96,7 @@ The experimental **USB Security Key** (U2F plus a subset of CTAP 2.0, with on-de
 ## 📦 Install
 
 > [!WARNING]
-> **This is a development build.** The F7 build and host tests pass, but physical boot, battery endurance, pairing, ESP recovery and feature parity still need [device testing](documentation/renewed/TestPlan.md). Keep a known-good official recovery package.
+> **Development build.** Back up your Flipper and microSD card before installation. Keep a copy of the official firmware for recovery. [Installation guide](https://flipper-renewed.vercel.app/docs/install).
 
 1. **Back up first.** Copy the SD card, especially `/badusb` and `/apps_data/bad_kb`, which hold your BadBT profiles and pairing keys.
 2. [Download the F7 updater](https://github.com/tnewman-afk/Flipper-Renewed/releases) from **Assets**. Choose the file ending in **.tgz** and leave it compressed. No GitHub account is required.
@@ -168,7 +168,7 @@ CI runs the full set on every push; see [`.github/workflows/flipper-renewed.yml`
 | [Prank library](documentation/keyboard/badkb-prank-library.md) | All 76 scripts, and how each was tested |
 | [Battery](documentation/renewed/Battery.md) · [ESP tools](documentation/renewed/EspTools.md) | Battery Doctor; ESP backup and restore |
 | [Firmware comparison](documentation/renewed/FirmwareComparison.md) · [Merge notes](documentation/renewed/MergeNotes.md) | What came from Momentum, Unleashed and the official firmware |
-| [Engineering review](documentation/renewed/Review.md) · [Test plan](documentation/renewed/TestPlan.md) | What is verified, and what still needs a device |
+| [Engineering review](documentation/renewed/Review.md) · [Test plan](documentation/renewed/TestPlan.md) | Build checks, compatibility and device checklists |
 | [Compatibility notes](COMPATIBILITY.md) · [Changelog](CHANGELOG.md) | Compatibility, and changes in this build |
 
 ## 💛 Credits and licence

@@ -14,11 +14,15 @@ All four include a USB security key for U2F. Renewed gives it a default shortcut
 
 Momentum and Renewed can change icons and fonts together using asset packs. All four include deep sleep. Renewed also pauses passive desktop animations when the backlight goes out and shows average drain in [Battery Doctor](https://flipper-renewed.vercel.app/docs/battery).
 
+## Infrared
+
+All four include infrared remote libraries. Renewed adds **Smart Learn**. Point your remote at the Flipper and press one button to search the built-in library and your saved remotes for matching controls. Save a series of presses as an [IR routine](https://flipper-renewed.vercel.app/docs/infrared).
+
 ## Memory and stability
 
 Unleashed and Renewed load the frequency analyser as a separate plugin when needed. That row describes how it loads. The analyser itself is available on all four. Renewed also checks whether a large enough block of memory is free before starting an external app.
 
-These checks aim to reduce crashes. Battery endurance and crash rates still need [side-by-side testing](https://flipper-renewed.vercel.app/docs/testing).
+If there is enough free memory in total but no single block large enough for the app, Renewed stops the launch and shows an error. That protects against crashes caused by a failed stack allocation. [How Renewed manages memory](https://flipper-renewed.vercel.app/docs/performance).
 
 ## Which versions are compared?
 
