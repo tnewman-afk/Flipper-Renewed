@@ -18,15 +18,9 @@ Momentum and Renewed can change icons and fonts together using asset packs. All 
 
 All four include infrared remote libraries. Renewed adds **Smart Learn**. Point your remote at the Flipper and press one button to search the built-in library and your saved remotes for matching controls. Save a series of presses as an [IR routine](https://flipper-renewed.vercel.app/docs/infrared).
 
-## Memory and stability
-
-Unleashed and Renewed load the frequency analyser as a separate plugin when needed. That row describes how it loads. The analyser itself is available on all four. Renewed also checks whether a large enough block of memory is free before starting an external app.
-
-If there is enough free memory in total but no single block large enough for the app, Renewed stops the launch and shows an error. That protects against crashes caused by a failed stack allocation. [How Renewed manages memory](https://flipper-renewed.vercel.app/docs/performance).
-
 ## Which versions are compared?
 
-These source snapshots match the revisions integrated into the F7 development build. Later releases, custom key assignments and extra apps can change the results.
+The table covers the versions below. Newer releases, extra apps and custom shortcuts can change what’s available.
 
 - [Official firmware](https://github.com/flipperdevices/flipperzero-firmware/tree/c13277cade70f1268ff8b479109ab884a80c8a9d) `c13277cad`
 - [Unleashed](https://github.com/DarkFlippers/unleashed-firmware/tree/ce5e7e0e36d5113a56d0c9ee10f7033b3b64e350) `ce5e7e0e3`
