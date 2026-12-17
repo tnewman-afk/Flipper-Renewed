@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <b>Flipper Renewed</b> is a custom firmware for Flipper Zero, built on the Momentum Pro fork. It brings together the best of <b>Momentum</b>, <b>Unleashed</b> and the <b>official firmware</b>, with a new Ribbon menu, Bluetooth keyboard profiles you can name, move and share, and DuckyScript 3.
+  <b>Flipper Renewed</b> is custom firmware for Flipper Zero. It combines the customisation of Momentum with features from Unleashed and the official firmware. The Ribbon puts your most-used files under each app, and Battery Doctor helps you find settings that drain power.
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
     <td>
       <h3>BadBT: Bluetooth keyboard profiles</h3>
       Make as many keyboard identities as you need (up to 32), each with its own name, Bluetooth name, MAC address and pairings. <b>Rename</b> one and every device stays paired. <b>Export</b> one to a single file and import it on another Flipper, keys and all. Before any setting changes, a confirm screen says exactly what happens to the devices paired with it.<br><br>
-      <a href="documentation/momentum-pro/bluetooth-profiles.md">Bluetooth profiles →</a>
+      <a href="documentation/keyboard/bluetooth-profiles.md">Bluetooth profiles →</a>
     </td>
   </tr>
   <tr>
@@ -44,7 +44,7 @@
     <td>
       <h3>DuckyScript 3</h3>
       Variables, <code>IF</code>/<code>WHILE</code>, functions, random numbers and human-like typing jitter, opt-in with <code>REM DUCKY3</code>. Your existing BadUSB scripts keep working unchanged.<br><br>
-      <a href="documentation/momentum-pro/ducky-script-3.md">Tutorial and command reference →</a>
+      <a href="documentation/keyboard/ducky-script-3.md">Tutorial and command reference →</a>
     </td>
   </tr>
   <tr>
@@ -52,7 +52,7 @@
     <td>
       <h3>76 harmless pranks, ready to run</h3>
       Rickrolls, volume rollercoasters, fake "iOS 99" updates, a self-destruct countdown note and the Ghost Texter. Every one has a script for <b>Android</b>, <b>Windows</b> or <b>iPhone</b>, says how to undo it, and is checked in CI against the real interpreter. The iPhone set was run from a Flipper over Bluetooth.<br><br>
-      <a href="documentation/momentum-pro/badkb-prank-library.md">Prank library →</a>
+      <a href="documentation/keyboard/badkb-prank-library.md">Prank library →</a>
     </td>
   </tr>
   <tr>
@@ -99,19 +99,19 @@ The experimental **USB Security Key** (U2F plus a subset of CTAP 2.0, with on-de
 > **This is a development build.** The F7 build and host tests pass, but physical boot, battery endurance, pairing, ESP recovery and feature parity still need [device testing](documentation/renewed/TestPlan.md). Keep a known-good official recovery package.
 
 1. **Back up first.** Copy the SD card, especially `/badusb` and `/apps_data/bad_kb`, which hold your BadBT profiles and pairing keys.
-2. Build the updater (see [below](#-build-it-yourself)) or download the `flipper-renewed-f7-…` artifact from a CI run.
+2. [Download the F7 updater](https://github.com/tnewman-afk/Flipper-Renewed/releases) from **Assets**. Choose the file ending in **.tgz** and leave it compressed. No GitHub account is required.
 3. In [qFlipper](https://flipperzero.one/update), choose **Install from file** and pick the `.tgz`.
 
-Coming from Momentum Pro? Your scripts, settings and five BadBT profile slots carry over as they are, with the same names, MACs and pairing key files. No pairing is lost. [Compatibility notes](MOMENTUM_PRO.md).
+Switching firmware? Keep your backup until you have checked your files, apps and Bluetooth connections. [Compatibility notes](COMPATIBILITY.md).
 
 ## 🚀 First steps
 
 | I want to… | On the Flipper | More |
 | --- | --- | --- |
 | Open an app, or one of its recent files | **OK** → Left / Right → **Down** for files | [Ribbon](documentation/renewed/Interface.md#ribbon) |
-| Pair a keyboard identity, or make a new one | BadBT → **Left** (Config) → **Profiles & Devices** | [Profiles](documentation/momentum-pro/bluetooth-profiles.md) |
-| Rename, export or delete a profile | In that list, **Right** on the profile | [What each change does](documentation/momentum-pro/bluetooth-profiles.md#what-each-change-does-to-paired-devices) |
-| Run a prank | BadBT → `Pranks` → the target's folder → **OK** | [Prank library](documentation/momentum-pro/badkb-prank-library.md) |
+| Pair a keyboard identity, or make a new one | BadBT → **Left** (Config) → **Profiles & Devices** | [Profiles](documentation/keyboard/bluetooth-profiles.md) |
+| Rename, export or delete a profile | In that list, **Right** on the profile | [What each change does](documentation/keyboard/bluetooth-profiles.md#what-each-change-does-to-paired-devices) |
+| Run a prank | BadBT → `Pranks` → the target's folder → **OK** | [Prank library](documentation/keyboard/badkb-prank-library.md) |
 | Start a read from a frequency | Sub-GHz → Find frequency → **OK** | [Sub-GHz](documentation/renewed/Interface.md#sub-ghz) |
 | Record a remote routine, or find matching buttons | Infrared → Sequences / Smart Learn | [Infrared](documentation/renewed/Interface.md#infrared) |
 | Check battery drain | Settings → Power → Battery Doctor | [Battery](documentation/renewed/Battery.md) |
@@ -149,8 +149,8 @@ The production C runs on the host with only the RTOS and hardware stubbed. On Wi
 ```sh
 SANITIZE=1 python3 tests/renewed/test_badbt_profiles.py
 SANITIZE=1 python3 tests/renewed/test_badbt_devices.py
-SANITIZE=1 python3 tests/momentum_pro/test_ducky3.py
-python3 tests/momentum_pro/test_bundled_scripts.py
+SANITIZE=1 python3 tests/keyboard/test_ducky3.py
+python3 tests/keyboard/test_bundled_scripts.py
 python3 tests/renewed/gui/render.py --scenes tests/renewed/gui/scenes/badbt_devices.c
 ```
 
@@ -163,13 +163,13 @@ CI runs the full set on every push; see [`.github/workflows/flipper-renewed.yml`
 | | |
 | --- | --- |
 | [Using Flipper Renewed](documentation/renewed/Interface.md) | Ribbon, BadBT devices, Security Key, Infrared, Sub-GHz |
-| [Bluetooth profiles](documentation/momentum-pro/bluetooth-profiles.md) | Create, rename, export and import, and what each setting does to pairings |
-| [DuckyScript 3](documentation/momentum-pro/ducky-script-3.md) | Tutorial, command reference and compatibility |
-| [Prank library](documentation/momentum-pro/badkb-prank-library.md) | All 76 scripts, and how each was tested |
+| [Bluetooth profiles](documentation/keyboard/bluetooth-profiles.md) | Create, rename, export and import, and what each setting does to pairings |
+| [DuckyScript 3](documentation/keyboard/ducky-script-3.md) | Tutorial, command reference and compatibility |
+| [Prank library](documentation/keyboard/badkb-prank-library.md) | All 76 scripts, and how each was tested |
 | [Battery](documentation/renewed/Battery.md) · [ESP tools](documentation/renewed/EspTools.md) | Battery Doctor; ESP backup and restore |
 | [Firmware comparison](documentation/renewed/FirmwareComparison.md) · [Merge notes](documentation/renewed/MergeNotes.md) | What came from Momentum, Unleashed and the official firmware |
 | [Engineering review](documentation/renewed/Review.md) · [Test plan](documentation/renewed/TestPlan.md) | What is verified, and what still needs a device |
-| [Momentum Pro notes](MOMENTUM_PRO.md) · [Changelog](CHANGELOG.md) | Compatibility, and changes in this build |
+| [Compatibility notes](COMPATIBILITY.md) · [Changelog](CHANGELOG.md) | Compatibility, and changes in this build |
 
 ## 💛 Credits and licence
 

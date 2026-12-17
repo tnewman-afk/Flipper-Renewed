@@ -1,17 +1,30 @@
-# Why people choose each firmware
+# Firmware comparison
 
-The trade-off is between a vendor-supported baseline, compatibility with upstream fixes and the amount of interface control. The projects describe what they ship. The [community discussion of firmware choices](https://www.reddit.com/r/flipperhacks/comments/1wngg4w/what_is_the_best_custom_firmware_for_flipper_zero/) provides examples of personal preferences. It cannot establish failure rates or an overall winner.
+See which everyday shortcuts come with each firmware and which versions the [feature table](https://flipper-renewed.vercel.app/#compare) covers.
 
-| Choice | Reasons to use it | What Renewed carries forward |
-| --- | --- | --- |
-| [Official firmware](https://github.com/flipperdevices/flipperzero-firmware) | Flipper Devices maintains the release process, documentation and reference SDK. It is a useful starting point when diagnosing a hardware or app issue. | The official changes already in the common history, deep sleep and the standard updater format. |
-| [Unleashed](https://github.com/DarkFlippers/unleashed-firmware) | Users who want the familiar interface with additional features value the continuing stream of fixes. Its development history also contains work on memory use and loading features on demand. | The integrated snapshot includes on-demand plugins and file handling changes. |
-| [Momentum](https://github.com/Next-Flip/Momentum-Firmware) | Asset packs, animation options, menus, shortcuts and a large bundled app set are strong reasons to choose it. The cost of a particular pack or workload varies. | The base, settings and menu conventions, the extra-app revision and the local Momentum Pro work. The visible settings app is called Renewed. |
+## Finding a file
 
-## Decisions for Renewed
+All four builds can browse files and save favourites. Momentum and Renewed also let you search by filename in Archive. Renewed’s [Ribbon](https://flipper-renewed.vercel.app/docs/ribbon) ranks files automatically under each app. If you often use the same TV remote, press Down under Infrared to find it without typing its name or opening a folder.
 
-**Keep the existing user setup.** The local merge uses Momentum's lock menu and menu styles. Unleashed's separate Quick Settings panel and alternate menu implementation are absent. The [merge record](MergeNotes.md) lists the choices. Verifying the same app paths across builds covers packaging. It leaves behaviour and old user settings to check on a device.
+## Desktop shortcuts
 
-**Measure the battery claim.** The [official standby test](https://blog.flipper.net/1-month-battery-life-with-firmware-update/) is useful for setting conditions. [Momentum issue 218](https://github.com/Next-Flip/Momentum-Firmware/issues/218) and [issue 242](https://github.com/Next-Flip/Momentum-Firmware/issues/242) are reports worth reproducing under controlled settings. They cannot tell us how long either firmware will last on a particular device. See the [measurement plan](Battery.md).
+All four include a USB security key for U2F. Renewed gives it a default shortcut. **Hold Up** on the desktop to open it. A short press opens quick controls. Existing custom keybinds take priority. You can change the assignment under **Settings → Desktop → Keybinds Setup**.
 
-**Track compatibility by revision.** The local snapshot uses SDK API 88.38. Matching a major version alone cannot ensure every imported symbol is present or that private structures have identical layouts. Build against this SDK when possible. The [review](Review.md) records the source pins and known gaps.
+## Appearance and power
+
+Momentum and Renewed can change icons and fonts together using asset packs. All four include deep sleep. Renewed also pauses passive desktop animations when the backlight goes out and shows average drain in [Battery Doctor](https://flipper-renewed.vercel.app/docs/battery).
+
+## Memory and stability
+
+Unleashed and Renewed load the frequency analyser as a separate plugin when needed. That row describes how it loads. The analyser itself is available on all four. Renewed also checks whether a large enough block of memory is free before starting an external app.
+
+These checks aim to reduce crashes. Battery endurance and crash rates still need [side-by-side testing](https://flipper-renewed.vercel.app/docs/testing).
+
+## Which versions are compared?
+
+These source snapshots match the revisions integrated into the F7 development build. Later releases, custom key assignments and extra apps can change the results.
+
+- [Official firmware](https://github.com/flipperdevices/flipperzero-firmware/tree/c13277cade70f1268ff8b479109ab884a80c8a9d) `c13277cad`
+- [Unleashed](https://github.com/DarkFlippers/unleashed-firmware/tree/ce5e7e0e36d5113a56d0c9ee10f7033b3b64e350) `ce5e7e0e3`
+- [Momentum](https://github.com/Next-Flip/Momentum-Firmware/tree/d3f89dfe2ef6b01839201598e9be1590cba80322) `d3f89dfe2`
+- [Flipper Renewed](https://github.com/tnewman-afk/Flipper-Renewed) · F7 development build, API 88.40

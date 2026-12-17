@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HELPERS = ROOT / "applications/main/bad_usb/helpers"
 SCRIPTS = ROOT / "applications/main/bad_usb/resources/badusb"
-RUNNER_C = ROOT / "tests/momentum_pro/ducky3_runner.c"
+RUNNER_C = ROOT / "tests/keyboard/ducky3_runner.c"
 
 ON_WINDOWS = os.name == "nt"
 

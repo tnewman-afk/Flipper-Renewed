@@ -68,9 +68,7 @@ Import refuses a file whose MAC is already used by a profile on this Flipper; de
 
 A profile's Id never changes, so renaming, reordering, creating or deleting profiles never moves anyone's keys. A new profile takes the lowest free Id and starts with its key file removed.
 
-**Upgrading from five fixed slots.** The first time this firmware opens BadBT, it reads `/badusb/.badkb.profiles` (the five-slot file) and the BadUSB settings exactly as earlier firmware did, and makes profiles with Ids 0–4. They keep their names, MACs, settings and key files (`.bt_hid.keys`, `.bt_hid.2.keys` … `.bt_hid.5.keys`), so nothing has to pair again. Each profile's derived default name and MAC are written out explicitly. The five-slot file is left untouched, as a fallback for older firmware.
-
-This migration was checked on a real Flipper with five profiles: names, MACs and settings came across unchanged, every key file stayed byte-for-byte identical, and the iPhone paired with the profile in use reconnected and ran a script without pairing again.
+Back up the card before upgrading. Check the selected profile and connected device after the update.
 
 The profile list is written to a complete `.tmp` file and then renamed over the old one. If the list cannot be read, it is copied to `.badbt.profiles.damaged` before anything is saved over it. SD replacement is not a power-loss transaction: keep backups of `/badusb` and `/apps_data/bad_kb`.
 

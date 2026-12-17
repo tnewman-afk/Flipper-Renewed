@@ -7,7 +7,7 @@
 - [ ] Boot with a fresh card and with a copy of an existing Momentum card. Check the About screen for Flipper Renewed, `rnwd-dev` and API 88.39. Verify the R icon, menu layout, lock shortcuts and old Momentum keybinds.
 - [ ] Check recovery to a known-good build. Verify data and settings from the backup. Keep the original card untouched.
 - [ ] Check that a card with no assets, a missing frame and an invalid pack each leave a usable desktop. Open a menu after each case.
-- [ ] Verify all five existing Bluetooth profiles on owned hosts. Check migration, pairing, reconnect after reboot, isolation between hosts and confirmed unpairing of a disposable profile. Verify existing local scripts remain readable.
+- [ ] Verify existing Bluetooth profiles on owned hosts. Check migration, pairing, reconnect after reboot, isolation between hosts and confirmed unpairing of a disposable profile. Verify existing local scripts remain readable.
 
 ## Interface and compatibility
 

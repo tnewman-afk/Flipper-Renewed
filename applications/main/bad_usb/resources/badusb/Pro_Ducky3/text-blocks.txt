@@ -2,7 +2,7 @@ REM DUCKY3
 REM Open a blank text editor before running.
 DELAY 1000
 STRINGLN
-	Momentum Pro text block
+	Flipper Renewed text block
 	The second line preserves its indentation.
 END_STRINGLN
 STRING Literal dollar sign: \$HOME

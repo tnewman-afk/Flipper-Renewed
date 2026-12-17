@@ -5,7 +5,7 @@ The development environment has no connected Flipper Zero. These checks are **no
 ## Installation
 
 * Back up `/badusb` and `/apps_data/bad_kb` from the SD card.
-* Install the full Momentum Pro updater package with qFlipper, or copy the extracted update folder to `SD/update` and run Update on the Flipper.
+* Install the full Flipper Renewed updater package with qFlipper, or copy the extracted update folder to `SD/update` and run Update on the Flipper.
 * Confirm Bad KB opens, Config renders, extra apps remain available, and ordinary Flipper mobile-app Bluetooth still works.
 
 ## Bluetooth profiles
@@ -21,13 +21,12 @@ The development environment has no connected Flipper Zero. These checks are **no
 9. Restore BLE defaults in Profile 3. Verify it receives that slot's distinct derived identity.
 10. On backed-up test data, remove or corrupt only Profile 4's bond file. Confirm it starts without another profile's bonds and can pair again.
 11. Exit BadKB and confirm serial/mobile-app Bluetooth is restored. Repeat with Bluetooth globally disabled/enabled as appropriate.
-12. On backed-up test data, use Settings → Bluetooth → Unpair All Devices. Verify all five slots require fresh pairing, names/MACs remain saved, and normal Bluetooth can pair and persist new bonds afterwards.
+12. On backed-up test data, use Settings → Bluetooth → Unpair All Devices. Verify all saved profiles require fresh pairing, names/MACs remain saved, and normal Bluetooth can pair and persist new bonds afterwards.
 
 ## Profile management
 
-Done on 16 December 2026, on the owner's Flipper and iPhone:
+Done on 16 December 2026, on a Flipper and iPhone:
 
-* Five-slot profiles migrated: names, MACs and settings unchanged, every key file byte-for-byte identical (MD5), and the iPhone paired with the profile in use reconnected and ran a script without pairing again. Checked with the new BadBT app on the previous firmware. After installing the full update, the profile and key files are compared again; reconnecting after the update is left to the owner.
 
 Not yet performed:
 
@@ -35,10 +34,10 @@ Not yet performed:
 2. Change a paired profile's Bluetooth name. Confirm the host reconnects without pairing, and note whether it shows the new name.
 3. Switch Pairing Mode from YesNo to PIN Y/N on a profile paired without a PIN; record whether the host asks to pair again.
 4. Change a paired profile's MAC (confirm screen says Unpair). Confirm the host no longer reconnects until it forgets the Flipper and pairs again.
-5. Create profiles until there are more than five; pair one beyond the first five. Reboot; confirm it keeps its pairing.
+5. Check the sixth test profile. Reboot; confirm it keeps its pairing.
 6. Delete a non-active profile; confirm its key file is gone and every other profile still reconnects.
 7. Export a paired profile, import it on a second Flipper (first one off), and confirm the host connects to the second Flipper without pairing. Import the same file again and confirm it is refused as a duplicate MAC.
-8. Settings → Bluetooth → Unpair All Devices with more than five profiles: every `.bt_hid*.keys` file is removed and the profile list stays.
+8. Settings → Bluetooth → Unpair All Devices with six test profiles: every `.bt_hid*.keys` file is removed and the profile list stays.
 
 ## Scripts
 

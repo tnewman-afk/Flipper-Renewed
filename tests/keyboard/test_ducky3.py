@@ -16,7 +16,7 @@ class Ducky3Tests(unittest.TestCase):
         cls.runner = Path(cls.temp.name) / 'ducky3-runner'
         flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-no-pie'] if os.environ.get('SANITIZE') else []
         subprocess.run(['gcc', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-Wconversion', *flags,
-                        '-I', str(SOURCE), str(SOURCE / 'ducky3.c'), str(ROOT / 'tests/momentum_pro/ducky3_runner.c'),
+                        '-I', str(SOURCE), str(SOURCE / 'ducky3.c'), str(ROOT / 'tests/keyboard/ducky3_runner.c'),
                         '-o', str(cls.runner)], check=True)
     @classmethod
     def tearDownClass(cls):
@@ -130,13 +130,13 @@ class Ducky3Tests(unittest.TestCase):
     def test_current_vid(self): self.output('VAR $id = $_CURRENT_VID\nSTRING $id', 'STRING 27908\n')
     def test_bundled_variables_example(self):
         script = ROOT / 'applications/main/bad_usb/resources/badusb/Pro_Ducky3/variables-loops.txt'
-        self.output(script.read_text(), 'DELAY 1000\nSTRINGLN Momentum Pro: line 3\nSTRINGLN Momentum Pro: line 2\nSTRINGLN Momentum Pro: line 1\n')
+        self.output(script.read_text(), 'DELAY 1000\nSTRINGLN Flipper Renewed: line 3\nSTRINGLN Flipper Renewed: line 2\nSTRINGLN Flipper Renewed: line 1\n')
     def test_bundled_functions_example(self):
         script = ROOT / 'applications/main/bad_usb/resources/badusb/Pro_Ducky3/functions.txt'
         self.output(script.read_text(), 'DELAY 1000\nSTRINGLN Function result: 6\n')
     def test_bundled_text_example(self):
         script = ROOT / 'applications/main/bad_usb/resources/badusb/Pro_Ducky3/text-blocks.txt'
-        self.output(script.read_text(), 'DELAY 1000\nSTRINGLN Momentum Pro text block\nSTRINGLN The second line preserves its indentation.\nSTRING Literal dollar sign: $HOME\nENTER\n')
+        self.output(script.read_text(), 'DELAY 1000\nSTRINGLN Flipper Renewed text block\nSTRINGLN The second line preserves its indentation.\nSTRING Literal dollar sign: $HOME\nENTER\n')
     def test_return_outside_function(self): self.error('RETURN 1', 'outside a function')
 
 if __name__ == '__main__': unittest.main(verbosity=2)

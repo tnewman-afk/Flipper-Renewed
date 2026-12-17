@@ -6,7 +6,7 @@ The inherited firmware builds. The highest-impact findings were a restore path t
 
 ## What was reviewed
 
-The six inherited commits span **1,346 changed files, 105,130 insertions and 20,713 deletions** relative to local base `9991e327d`. The review covered the history, merge decisions, deleted files, API changes, submodule pins and package contents. Direct code review concentrated on the shared loader, allocator, graphics, power service, ESP worker and their failure paths. This is a targeted review. It leaves individual merged apps, all protocol changes and a complete security assessment open.
+The review covered the history, merge decisions, deleted files, API changes, submodule pins and package contents. Direct code review concentrated on the shared loader, allocator, graphics, power service, ESP worker and their failure paths. This is a targeted review. It leaves individual merged apps, all protocol changes and a complete security assessment open.
 
 | Inherited commit | Finding and decision |
 | --- | --- |
@@ -53,7 +53,7 @@ The Windows host runs used Clang targeting the Microsoft runtime and AddressSani
 The [host fixtures](../../tests/renewed) compile selected production functions with hardware or OS boundaries substituted. They cannot simulate actual scheduler timing, radio state or battery performance. On a Linux checkout with submodules and GCC, run the following commands.
 
 ```sh
-for test in tests/renewed/test_*.py tests/momentum_pro/test_*.py
+for test in tests/renewed/test_*.py tests/keyboard/test_*.py
 do
     SANITIZE=1 python3 "$test" || exit 1
 done

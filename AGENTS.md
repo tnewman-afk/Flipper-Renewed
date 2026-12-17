@@ -1,6 +1,6 @@
-# Momentum Pro development guidance
+# Flipper Renewed development guidance
 
-This is Thomas's private development fork of Next-Flip/Momentum-Firmware.
+Flipper Renewed builds on Next-Flip/Momentum-Firmware.
 The owner explicitly authorised replacing the inherited upstream AI policy on
 5 October 2026. AI-assisted changes are permitted in this fork.
 

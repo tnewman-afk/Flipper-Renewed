@@ -13,7 +13,7 @@
 
 ### Integration and branding
 
-- Momentum Pro now includes Unleashed `ce5e7e0e3` with official `c13277cad` in its history. See the [integration decisions](documentation/renewed/MergeNotes.md).
+- Flipper Renewed now includes Unleashed `ce5e7e0e3` with official `c13277cad` in its history. See the [integration decisions](documentation/renewed/MergeNotes.md).
 - The settings app appears as Renewed. The old Momentum name still resolves for existing shortcuts. API 88.39 adds `gap_get_peer` for the device list. External apps still depend on compatible imports and data layouts.
 - The merge includes Archive and file browser fixes, on-demand plugin work and flash-resident AES tables. It retains the upstream GPL history and the pinned extra-app revision.
 

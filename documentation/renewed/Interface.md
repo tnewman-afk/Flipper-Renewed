@@ -28,11 +28,11 @@ With Bluetooth selected and the script idle, press **Down** or open **Config →
 - **+ New profile** and **Import profile** are at the end of the list. There can be up to 32 profiles.
 - The card remembers up to 16 observations by profile and device in `/ext/badusb/.badbt.devices`. New entries get names like *Device 1*. Older pairings appear as they reconnect. Private address resolution depends on the Bluetooth stack. History may contain device addresses and personal labels.
 
-Every Bluetooth setting of a profile shows what it does to paired devices before it is saved: see [Bluetooth profiles](../momentum-pro/bluetooth-profiles.md#what-each-change-does-to-paired-devices).
+Every Bluetooth setting of a profile shows what it does to paired devices before it is saved: see [Bluetooth profiles](../keyboard/bluetooth-profiles.md#what-each-change-does-to-paired-devices).
 
 ![Profile selection, switching, empty history and a linked device in BadBT](images/badbt_devices.png)
 
-Existing profile data, scripts and the `bad_kb.fap` path remain in use. See [profile compatibility](../../MOMENTUM_PRO.md).
+Existing profile data, scripts and the `bad_kb.fap` path remain in use. See [profile compatibility](../../COMPATIBILITY.md).
 
 ## Security Key over USB
 
@@ -83,7 +83,7 @@ The top row shows Shelf, Ribbon, Columns, Home and Deck. The bottom row shows Di
 | Eliminate Spotlight and Columns | Spotlight showed a count without a file action. Columns left about 60 pixels for the file name. |
 | Refine Ribbon | A strip, a named selection and a title bar were compared. The named selection kept neighbouring icons visible and left four full-width action rows. |
 | Teach the controls | Empty rows explain the two directions before any history exists. The first-run tour demonstrates the same controls. |
-| Show more of the order | The owner found two neighbours too few to see where the other apps were. The strip now shows seven apps around the selected one. A small caption replaces the bold name, and rows of 10 pixels keep four of them on screen. |
+| Show more of the order | Showing two neighbours made it difficult to see the order of apps. The strip now shows seven apps around the selected one. A small caption replaces the bold name, and rows of 10 pixels keep four of them on screen. |
 
 ![Three Ribbon versions with the same infrared file selected](images/ribbon_variants.png)
 

@@ -41,13 +41,13 @@ jobs:
           SANITIZE=1 python3 tests/renewed/test_key_identity.py
           SANITIZE=1 python3 tests/renewed/test_hid.py
       - name: Production interpreter regression tests
-        run: SANITIZE=1 python3 tests/momentum_pro/test_ducky3.py
+        run: SANITIZE=1 python3 tests/keyboard/test_ducky3.py
       - name: Legacy mode boundary and indexed file-reader tests
-        run: SANITIZE=1 python3 tests/momentum_pro/test_adapter_boundary.py
+        run: SANITIZE=1 python3 tests/keyboard/test_adapter_boundary.py
       - name: Production Bluetooth key-store tests
-        run: SANITIZE=1 python3 tests/momentum_pro/test_bt_keys.py
+        run: SANITIZE=1 python3 tests/keyboard/test_bt_keys.py
       - name: Bundled prank scripts through the production interpreter
-        run: python3 tests/momentum_pro/test_bundled_scripts.py
+        run: python3 tests/keyboard/test_bundled_scripts.py
   firmware:
     runs-on: ubuntu-latest
     needs: host-tests

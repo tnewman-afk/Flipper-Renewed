@@ -127,9 +127,9 @@ Poo_Poo_Head, Ghost, Pineapple_Pizza, Cheese (two messages), Cat_Takeover, Robot
 
 ## What was tested, and how
 
-Every script is checked by `tests/momentum_pro/test_bundled_scripts.py`, which runs in CI. Each one is run through the production DuckyScript 3 interpreter (`helpers/ducky3.c`). Every command, key name, media key and mouse value it produces is then checked against BadKB's own tables. Scripts that use randomness are also run with real random numbers.
+Every script is checked by `tests/keyboard/test_bundled_scripts.py`, which runs in CI. Each one is run through the production DuckyScript 3 interpreter (`helpers/ducky3.c`). Every command, key name, media key and mouse value it produces is then checked against BadKB's own tables. Scripts that use randomness are also run with real random numbers.
 
-The Android and Windows scripts were also **replayed on real devices** with `tests/momentum_pro/badkb_replay.py`. The tool expands a script with the same interpreter and then sends each key the closest way the host allows:
+The Android and Windows scripts were also **replayed on real devices** with `tests/keyboard/badkb_replay.py`. The tool expands a script with the same interpreter and then sends each key the closest way the host allows:
 
 * **Android:** `adb shell input`, using the key codes Android's `Generic.kl` assigns to the Flipper's HID usages.
 * **Windows:** SendInput with virtual keys and scan codes. Typing stops if a terminal, editor or the Claude window is in front.
@@ -185,7 +185,7 @@ Windows test machine: Windows 11 Home, Firefox as the default browser.
 
 ### iPhone, from a real Flipper
 
-The iOS scripts were run **from a Flipper Zero over Bluetooth** on the owner's iPhone. The Flipper was plugged into a PC only for control: `tests/momentum_pro/flipper_cli.py` uploads a script, opens BadBT with it and presses OK through the Flipper's command line, and the owner reported what the phone did.
+The iOS scripts were run **from a Flipper Zero over Bluetooth** on an iPhone. The Flipper was plugged into a PC only for control: `tests/keyboard/flipper_cli.py` uploads a script, opens BadBT with it and presses OK through the Flipper's command line, and the owner reported what the phone did.
 
 | iPhone script | Result |
 | --- | --- |
@@ -199,16 +199,16 @@ The iOS scripts were run **from a Flipper Zero over Bluetooth** on the owner's i
 | All other iOS scripts and Ghost_Texter | Reported working by the owner; not watched one by one |
 | iPad_Globe_Tour | **Not tested**: needs an iPad |
 
-Dropped after testing, at the owner's request: Ice_Cream_Run (Apple Maps links opened a "no webpage" error) and Tab_Party, later Site_Tour (iPhone Safari cannot open new tabs from the keyboard, and the same-tab version did not work; the cause was not investigated).
+Removed after testing: Ice_Cream_Run (Apple Maps links opened a "no webpage" error) and Tab_Party, later Site_Tour (iPhone Safari cannot open new tabs from the keyboard, and the same-tab version did not work; the cause was not investigated).
 
 ## Replaying a script yourself
 
 ```sh
-python tests/momentum_pro/badkb_tools.py                      # check every bundled prank
-python tests/momentum_pro/badkb_replay.py dry Pranks/iOS/Rickroll.txt
-python tests/momentum_pro/badkb_replay.py android Pranks/Android/Volume_Max.txt
-python tests/momentum_pro/badkb_replay.py windows Pranks/Windows/Popup_Message.txt --skip-media VOLUME_UP
-python tests/momentum_pro/flipper_cli.py COM5 run /ext/badusb/Pranks/iOS/Go_Home.txt   # from a real Flipper
+python tests/keyboard/badkb_tools.py                      # check every bundled prank
+python tests/keyboard/badkb_replay.py dry Pranks/iOS/Rickroll.txt
+python tests/keyboard/badkb_replay.py android Pranks/Android/Volume_Max.txt
+python tests/keyboard/badkb_replay.py windows Pranks/Windows/Popup_Message.txt --skip-media VOLUME_UP
+python tests/keyboard/flipper_cli.py COM5 run /ext/badusb/Pranks/iOS/Go_Home.txt   # from a real Flipper
 ```
 
 On Windows the interpreter is built and run inside WSL (it needs `gcc`). `android` uses `adb` from `PATH`, `$ADB` or the Android SDK folder. `--skip-media` leaves out the named media keys, and `--speed 2` halves every delay.

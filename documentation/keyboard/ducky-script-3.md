@@ -1,4 +1,4 @@
-# DuckyScript 3 language support in Momentum Pro
+# DuckyScript 3 language support in Flipper Renewed
 
 ## Enabling the new interpreter
 
@@ -10,7 +10,7 @@ REM DUCKY3
 
 The marker can follow a first-line `ID`, `BLE_ID` or `BT_ID` directive. Without the marker, BadKB uses its original interpreter: existing commands, literal strings containing `$` or `#`, timing and `REPEAT` behaviour remain unchanged. You do not have to convert old scripts.
 
-Files remain plaintext `.txt` scripts in `SD/badusb`. Do not compile them into Hak5 `inject.bin`; Momentum Pro does not decode that format. Command and variable names are case-sensitive. LF and CRLF line endings are accepted. Leave the keyboard layout set for your host in Config.
+Files remain plaintext `.txt` scripts in `SD/badusb`. Do not compile them into Hak5 `inject.bin`; Flipper Renewed does not decode that format. Command and variable names are case-sensitive. LF and CRLF line endings are accepted. Leave the keyboard layout set for your host in Config.
 
 This is an independently implemented compatible language core, not a complete Rubber Ducky emulator or official Hak5 implementation. DuckyScript and USB Rubber Ducky are Hak5 trademarks. The [official quick reference](https://documentation.hak5.org/hak5-usb-rubber-ducky/duckyscript-tm-quick-reference) is the syntax reference; the support table below is authoritative for this fork.
 
@@ -23,7 +23,7 @@ Open a blank text editor on your own connected device, select the matching USB o
 ```text
 REM DUCKY3
 DELAY 1000
-DEFINE #TITLE Momentum Pro
+DEFINE #TITLE Flipper Renewed
 VAR $remaining = 3
 WHILE ($remaining > 0)
     STRINGLN #TITLE: line $remaining
@@ -31,7 +31,7 @@ WHILE ($remaining > 0)
 END_WHILE
 ```
 
-It types three numbered lines. `STRING` types text; `STRINGLN` also presses Enter. Delays use milliseconds. Momentum Pro additionally allows `DELAY 0` as a no-op and an expression such as `DELAY ($remaining * 100)`.
+It types three numbered lines. `STRING` types text; `STRINGLN` also presses Enter. Delays use milliseconds. Flipper Renewed additionally allows `DELAY 0` as a no-op and an expression such as `DELAY ($remaining * 100)`.
 
 ## Variables, constants and expressions
 
@@ -56,7 +56,7 @@ VAR $flag = TRUE
 
 Use explicit parentheses as in the official examples. The interpreter also implements conventional precedence and right-associative exponentiation. Logical AND/OR short-circuit: the skipped operand does not call functions or evaluate a division by zero. Shifts by 16 or more return 0.
 
-Momentum Pro expands numeric variables directly in strings and numeric command parameters. This is an extension that often removes the need for a TRANSLATE helper. Identifiers stop at punctuation; `$count_suffix` is a different variable from `$count`.
+Flipper Renewed expands numeric variables directly in strings and numeric command parameters. This is an extension that often removes the need for a TRANSLATE helper. Identifiers stop at punctuation; `$count_suffix` is a different variable from `$count`.
 
 ```text
 STRINGLN Count: $count
@@ -130,7 +130,7 @@ END_STRINGLN
 EXTENSION GREETING
     VERSION 1.0
     FUNCTION GREET()
-        STRINGLN Hello from Momentum Pro
+        STRINGLN Hello from Flipper Renewed
     END_FUNCTION
 END_EXTENSION
 GREET()

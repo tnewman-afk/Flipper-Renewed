@@ -1,6 +1,6 @@
 # Merge decisions
 
-The local Momentum Pro base `9991e327d` includes Momentum `d3f89dfe2`. Merge `c2604f8e2` added Unleashed `ce5e7e0e3`, which already contained official `c13277cad`. These are specific revisions. See the [review](Review.md) for later upstream changes and compatibility gaps.
+Renewed integrates Momentum `d3f89dfe2` and Unleashed `ce5e7e0e3`, which includes official firmware `c13277cad`. See the [review](Review.md) for compatibility limits.
 
 ## Flash budget
 
@@ -23,7 +23,7 @@ The table records the integration choices at the merge. Its descriptions are his
 | Loader | Momentum (asset-pack unloading, settings-only menu) | Renewed now uses the merged asset progress callback and shared loading view. |
 | CLI commands | Momentum's plugin set | Unleashed's split-out `vibro`/`led`/`i2c`/`gpio` plugins, 4 KB command stacks |
 | NFC | Unleashed loads protocol scenes from plugins. RAM use still needs measuring on Renewed. | Momentum's parsers and features through the auto-merge |
-| BadUSB / BadKB | Momentum Pro (DuckyScript 3, profiles) | Unleashed `DUCKY_LANG` layouts, ja-JP layout, MOUSE command fix |
+| BadUSB / BadKB | Flipper Renewed (DuckyScript 3, profiles) | Unleashed `DUCKY_LANG` layouts, ja-JP layout, MOUSE command fix |
 | LF RFID / iButton | Merged both | Unleashed T5577 rewrite and dumps, TM01x writes; Momentum InstaFob, favourites timeout |
 | JS | Momentum | Unleashed `usbdisk` safeguards; image is formatted (Momentum behaviour) |
 | RPC protobuf | Vendored merge of both forks | Momentum: screen colours, ASCII events. Unleashed: GPS, network proxy, ranged reads |

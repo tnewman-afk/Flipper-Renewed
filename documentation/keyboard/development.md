@@ -5,7 +5,6 @@
 * Firmware: Next-Flip/Momentum-Firmware `dev`, commit `d3f89dfe2ef6b01839201598e9be1590cba80322`.
 * Extra apps: Next-Flip/Momentum-Apps `55a446b1b01bf2a2f98161d704e62cc47075ad30`.
 * All other upstream submodule pins are retained. No bundled third-party app was modified.
-* The owner authorised AI-assisted development and replacement of the inherited AGENTS.md in this private fork on 5 October 2026. No upstream contribution is proposed.
 * GPL-3.0 licensing and upstream attribution/history are preserved.
 
 ## Source inspection findings
@@ -18,17 +17,9 @@ The upstream BLE implementation used one `.bt_hid.keys` path and one saved name/
 
 The upstream command fallback also accepted arbitrary text as its first character's keycode. New-mode unknown commands must therefore be rejected explicitly rather than silently passed to that fallback.
 
-## Bluetooth changes
+## Bluetooth profiles
 
-`bad_usb_profiles.c/.h` maintain five identity configurations and a persisted active index. Profile 1 migrates the existing configuration and retains the original bond-file path. Other slots get distinct derived defaults and individual bond paths. USB configuration and layout remain global. The selected slot is carried through the HID configuration into BLE initialisation and pairing removal.
-
-The Config scene adds a five-value BLE Profile selector. Settings edits continue through the existing name, MAC and pairing editors. Config exit and application exit save profile state; the old settings file saves Profile 1's BLE fields for rollback. Script identity overrides remain temporary unless edited/saved through the UI.
-
-The bond store clears the entire SRAM pairing buffer, resets the tracked length and generates fresh root keys before loading another identity. A valid file restores its own keys/data. A missing, malformed or unreadable file leaves an empty identity rather than the previous one. Shorter files cannot leave a tail of previous SRAM data. Payload sizes and allocation failures are checked.
-
-Storage-path changes and unpair operations now run synchronously through the Bluetooth service's message queue. Old NVM-save callbacks are ignored while switching paths/profiles, and queued key-update messages carry a generation tag so a delayed old update cannot save into the new identity. The existing load-before-controller-restart ordering is preserved: SHCI BLE initialisation consumes the newly loaded SRAM. Normal serial-profile restoration uses its original separate store.
-
-The global Bluetooth settings' Unpair All Devices action clears all five BadKB bond files and restarts the default serial profile after resetting its keys. This also restores NVM-save callbacks after the storage-path transition. Profile-file fields are applied only after successful parsing, and a failed close prevents replacing the saved settings.
+BadBT lists up to 32 named profiles and shows the selected profile separately from the current connection. See [Bluetooth profiles](bluetooth-profiles.md) for the interface and [device checks](hardware-checks.md) for validation.
 
 ## Script changes
 
@@ -42,13 +33,9 @@ An exact `REM DUCKY3` comment opts a file into this engine. Unmarked files retai
 
 The worker allocates a 4 KiB stack for bounded expression parsing, resets VM state when starting again and guards HID teardown when preflight fails before HID initialisation. Runtime errors release keys using the existing error/stop paths.
 
-## Repository and build changes
+## Build and release
 
-`MOMENTUM_PRO.md`, the documentation folder and three harmless text-editor examples describe setup, syntax, migration, limitations and physical acceptance. The firmware origin and development-package prefix identify Momentum Pro.
-
-The original GitHub workflows are preserved under `documentation/momentum-pro/upstream-workflows` instead of running upstream release/indexer/webhook logic in the private copy. The new workflow runs host sanitiser tests and builds a full updater with extra apps, retaining its packages as private Actions artifacts. The one-time private import workflow reproduced the exact tested source commit `95af288b9db261a8d7c027e9013a4d3b92b5463c` from upstream history and the patch, passed the sanitizer tests, and built the full updater and SDK on a GitHub runner. [Import and build run](https://github.com/tnewman-afk/momentum-pro/actions/runs/37300762112) completed successfully. Both `main` and `dev` received that source, and the temporary bootstrap files were removed from the default branch. This final verification note changes documentation only; the supplied firmware artifacts correspond to the tested source commit above.
-
-`scripts/momentum_pro_publish.sh` provides a reproducible GitHub CLI fallback for creating a new private repository from this checkout. It refuses to overwrite an existing origin. A new private repository is used because a public GitHub fork cannot simply be made private.
+The [workflow](../../.github/workflows/flipper-renewed.yml) runs host tests and checks the full F7 updater. Public packages are available from [Releases](https://github.com/tnewman-afk/Flipper-Renewed/releases). The [upstream workflow copies](upstream-workflows) are retained for reference.
 
 ## Verification
 
@@ -64,14 +51,14 @@ The original GitHub workflows are preserved under `documentation/momentum-pro/up
 Useful commands:
 
 ```sh
-python3 tests/momentum_pro/test_ducky3.py
-python3 tests/momentum_pro/test_adapter_boundary.py
-python3 tests/momentum_pro/test_bt_keys.py
-python3 tests/momentum_pro/test_bundled_scripts.py
+python3 tests/keyboard/test_ducky3.py
+python3 tests/keyboard/test_adapter_boundary.py
+python3 tests/keyboard/test_bt_keys.py
+python3 tests/keyboard/test_bundled_scripts.py
 SANITIZE=1 python3 tests/renewed/test_badbt_profiles.py
-ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/momentum_pro/test_ducky3.py
-ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/momentum_pro/test_adapter_boundary.py
-ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/momentum_pro/test_bt_keys.py
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/keyboard/test_ducky3.py
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/keyboard/test_adapter_boundary.py
+ASAN_OPTIONS=detect_leaks=0 SANITIZE=1 python3 tests/keyboard/test_bt_keys.py
 ./fbt fap_bad_kb
 ./fbt updater_package
 ```
