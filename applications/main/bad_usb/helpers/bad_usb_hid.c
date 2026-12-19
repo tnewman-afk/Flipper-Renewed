@@ -202,6 +202,13 @@ void* hid_ble_init(BadUsbHidConfig* hid_cfg) {
     return ble_hid;
 }
 
+FuriHalBleProfileBase* bad_usb_hid_remote_mode(void* inst, bool active) {
+    BleHidInstance* ble = inst;
+    // Only the script screen has its own pairing PIN display.
+    ble->bt->suppress_pin_screen = !active;
+    return ble->profile;
+}
+
 void hid_ble_deinit(void* inst) {
     BleHidInstance* ble_hid = inst;
     furi_assert(ble_hid);

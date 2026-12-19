@@ -1,5 +1,5 @@
 typedef enum {
-    HidViewSubmenu,
+    HidViewSubmenu = 100, // Leave room for the parent app when embedded
     HidViewKeynote,
     HidViewKeyboard,
     HidViewNumpad,

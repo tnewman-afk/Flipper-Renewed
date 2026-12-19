@@ -31,6 +31,7 @@ typedef struct {
     uint8_t mac[BAD_BT_PROFILE_MAC_SIZE]; /**< least significant byte first */
     bool bonding; /**< remember new pairings */
     uint8_t pairing; /**< BadBtPairing */
+    uint8_t shortcut; /**< Local dashboard preference. Zero is Media. */
 } BadBtProfile;
 
 typedef struct {

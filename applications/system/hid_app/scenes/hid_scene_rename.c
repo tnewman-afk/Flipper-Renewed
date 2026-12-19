@@ -1,3 +1,4 @@
+#ifndef HID_EMBEDDED
 #include "../hid.h"
 #include "../views.h"
 #include "hid_icons.h"
@@ -80,3 +81,5 @@ void hid_scene_rename_on_exit(void* context) {
     text_input_reset(app->text_input);
     popup_reset(app->popup);
 }
+
+#endif

@@ -5,7 +5,9 @@
 #include <furi_hal_usb.h>
 #include <furi_hal_usb_hid.h>
 
+#ifndef HID_EMBEDDED
 #include "helpers/ble_hid_ext_profile.h"
+#endif
 
 #include <bt/bt_service/bt.h>
 #include <gui/gui.h>
@@ -37,11 +39,35 @@
 
 #define HID_BT_KEYS_STORAGE_NAME ".bt_hid.keys"
 
+enum HidSubmenuIndex {
+    HidSubmenuIndexKeynote,
+    HidSubmenuIndexKeynoteVertical,
+    HidSubmenuIndexKeyboard,
+    HidSubmenuIndexNumpad,
+    HidSubmenuIndexMedia,
+    HidSubmenuIndexMusicMacOs,
+    HidSubmenuIndexMovie,
+    HidSubmenuIndexTikTok,
+    HidSubmenuIndexMouse,
+    HidSubmenuIndexMouseClicker,
+    HidSubmenuIndexMouseJiggler,
+    HidSubmenuIndexMouseJigglerStealth,
+    HidSubmenuIndexPushToTalk,
+    HidSubmenuIndexRename,
+    HidSubmenuIndexRemovePairing,
+};
+
+#ifdef HID_EMBEDDED
+#define HID_EVENT_DASHBOARD 0x400
+#endif
+
 typedef struct Hid Hid;
 
 struct Hid {
     FuriHalBleProfileBase* ble_hid_profile;
+#ifndef HID_EMBEDDED
     BleProfileHidExtParams ble_hid_cfg;
+#endif
     Bt* bt;
     Gui* gui;
     NotificationApp* notifications;
@@ -65,6 +91,10 @@ struct Hid {
     HidPushToTalk* hid_ptt;
     HidPushToTalkMenu* hid_ptt_menu;
 };
+
+Hid* hid_alloc(ViewDispatcher* dispatcher);
+void hid_free(Hid* app);
+void hid_set_connected(Hid* hid, bool connected);
 
 void bt_hid_remove_pairing(Hid* app);
 void bt_hid_save_cfg(Hid* app);

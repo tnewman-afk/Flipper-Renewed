@@ -320,7 +320,7 @@ BadUsbApp* bad_usb_app_alloc(char* arg) {
         scene_manager_next_scene(app->scene_manager, BadUsbSceneWork);
     } else {
         furi_string_set(app->file_path, BAD_USB_APP_BASE_FOLDER);
-        scene_manager_next_scene(app->scene_manager, BadUsbSceneFileSelect);
+        scene_manager_next_scene(app->scene_manager, BadUsbSceneHome);
     }
 
     return app;
@@ -328,6 +328,7 @@ BadUsbApp* bad_usb_app_alloc(char* arg) {
 
 void bad_usb_app_free(BadUsbApp* app) {
     furi_assert(app);
+    bad_usb_remote_close(app);
 
     if(app->bad_usb_script) {
         bad_usb_script_close(app->bad_usb_script);

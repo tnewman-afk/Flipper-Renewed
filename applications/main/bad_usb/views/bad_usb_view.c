@@ -34,8 +34,10 @@ static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
     BadUsbModel* model = _model;
 
     FuriString* disp_str = furi_string_alloc_set(model->file_name);
-    elements_string_fit_width(canvas, disp_str, 128 - 2);
+    const bool ble_idle =
+        model->interface == BadUsbHidInterfaceBle && bad_usb_view_state_idle(model->state.state);
     canvas_set_font(canvas, FontSecondary);
+    elements_string_fit_width(canvas, disp_str, ble_idle ? 78 : 126);
     canvas_draw_str(canvas, 2, 8, furi_string_get_cstr(disp_str));
 
     if(strlen(model->layout) == 0) {
@@ -43,8 +45,7 @@ static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
     } else {
         furi_string_printf(disp_str, "(%s)", model->layout);
     }
-    const bool ble_idle =
-        model->interface == BadUsbHidInterfaceBle && bad_usb_view_state_idle(model->state.state);
+
     if(model->interface == BadUsbHidInterfaceBle && model->bt->pin_code) {
         furi_string_cat_printf(disp_str, "  PIN: %ld", model->bt->pin_code);
     } else if(ble_idle) {
@@ -61,7 +62,11 @@ static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
     elements_string_fit_width(canvas, disp_str, ble_idle ? 128 - 12 : 128 - 2);
     canvas_draw_str(
         canvas, 2, 8 + canvas_current_font_height(canvas), furi_string_get_cstr(disp_str));
-    if(ble_idle) canvas_draw_icon(canvas, 120, 13, &I_ButtonDown_7x4);
+    if(ble_idle) {
+        canvas_draw_icon(canvas, 120, 13, &I_ButtonDown_7x4);
+        canvas_draw_icon(canvas, 83, 3, &I_ButtonUp_7x4);
+        canvas_draw_str(canvas, 92, 8, "Remote");
+    }
 
     furi_string_reset(disp_str);
 
@@ -201,7 +206,7 @@ static bool bad_usb_input_callback(InputEvent* event, void* context) {
     bool consumed = false;
 
     if(event->type == InputTypeShort) {
-        if(event->key == InputKeyDown) {
+        if(event->key == InputKeyDown || event->key == InputKeyUp) {
             consumed = true;
             furi_assert(bad_usb->callback);
             bad_usb->callback(event->key, bad_usb->context);

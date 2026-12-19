@@ -24,7 +24,13 @@ bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
-        if(event.event == InputKeyDown) {
+        if(event.event == InputKeyUp) {
+            if(bad_usb_view_is_idle_state(app->bad_usb_view) &&
+               bad_usb_script_idle_ble(app->bad_usb_script)) {
+                scene_manager_next_scene(app->scene_manager, BadUsbSceneRemote);
+            }
+            consumed = true;
+        } else if(event.event == InputKeyDown) {
             // Every paired device, and the profile each one needs
             if(app->interface == BadUsbHidInterfaceBle &&
                bad_usb_view_is_idle_state(app->bad_usb_view)) {
@@ -79,6 +85,13 @@ void bad_usb_scene_work_on_enter(void* context) {
     BadUsbApp* app = context;
 
     bad_usb_view_set_interface(app->bad_usb_view, app->interface);
+
+    // Returning from the remote leaves the idle worker and its BLE link in place.
+    if(app->bad_usb_script) {
+        bad_usb_view_set_state(app->bad_usb_view, bad_usb_script_get_state(app->bad_usb_script));
+        view_dispatcher_switch_to_view(app->view_dispatcher, BadUsbAppViewWork);
+        return;
+    }
 
     // Opening script the first time:
     // - copy user settings as base config

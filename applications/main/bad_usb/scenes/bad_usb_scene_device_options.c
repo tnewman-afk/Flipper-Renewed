@@ -5,6 +5,7 @@
 
 enum {
     OptionUseProfile,
+    OptionRemote,
     OptionRename,
     OptionRemove,
     OptionRenameProfile,
@@ -36,6 +37,8 @@ void bad_usb_scene_device_options_on_enter(void* context) {
         bad_usb_profiles_number(app, app->options_profile));
     submenu_add_item(
         submenu, label, OptionUseProfile, bad_usb_scene_device_options_callback, app);
+    submenu_add_item(
+        submenu, "BT Remote", OptionRemote, bad_usb_scene_device_options_callback, app);
     if(device) {
         submenu_add_item(
             submenu, "Rename device", OptionRename, bad_usb_scene_device_options_callback, app);
@@ -87,12 +90,20 @@ bool bad_usb_scene_device_options_on_event(void* context, SceneManagerEvent even
     if(event.type == SceneManagerEventTypeCustom) {
         consumed = true;
         switch(event.event) {
+        case OptionRemote:
+            bad_usb_profiles_select(app, app->options_profile);
+            bad_usb_profiles_save(app);
+            scene_manager_next_scene(app->scene_manager, BadUsbSceneRemote);
+            break;
         case OptionUseProfile:
             if(app->options_profile != app->ble_profile) {
                 bad_usb_profiles_select(app, app->options_profile);
                 bad_usb_profiles_save(app);
             }
-            scene_manager_search_and_switch_to_previous_scene(app->scene_manager, BadUsbSceneWork);
+            scene_manager_search_and_switch_to_previous_scene(
+                app->scene_manager,
+                scene_manager_has_previous_scene(app->scene_manager, BadUsbSceneWork) ?
+                    BadUsbSceneWork : BadUsbSceneHome);
             break;
         case OptionRename:
             scene_manager_next_scene(app->scene_manager, BadUsbSceneDeviceRename);

@@ -56,4 +56,12 @@ Not yet performed:
 * Run `Pranks/Windows/High_Contrast.txt` from the Flipper. Windows ignores injected keys for this shortcut, so it has never been verified; run it again to switch back.
 * Run the `Pranks/iOS` scripts on an iPhone and an iPad, starting with `Volume_Max`, `Go_Home` and `Rickroll`. None has run on an Apple device.
 
+## BadBT remote (unverified on hardware)
+
+1. Check free heap on launch and after repeatedly entering and leaving Remote, including from a large idle DuckyScript 3 file. Check that the standalone remotes still open.
+2. With two profiles paired to different hosts, select each via **Right** then **BT Remote**. Confirm the displayed link, test media and keyboard input, then verify both bonds survive a restart. Check the PIN prompt on a fresh pairing.
+3. On an idle BLE script press **Up**. Verify the host stays connected while entering and exiting Remote, held keys release, and no script starts. Repeat with a disconnect and reconnect. Check that Up has no effect during execution, pause or pending run.
+4. Open Remote from home with scripts set to USB. Exit and confirm USB remains selected for scripts. Check cancellation of the script browser and direct script opening from Archive.
+5. Open BT Dashboard from home and from the remote list. Check live link updates during disconnect and reconnect. Browse history without changing the current host. Set different shortcuts for two profiles, exit, reopen and verify each shortcut. Repeat with an older profile list and check that both pairings survive.
+
 Record device model, radio-stack type, host OS, build commit, result and any failure in a separate test log. Do not mark these checks passed from compiler or host-unit-test results alone.

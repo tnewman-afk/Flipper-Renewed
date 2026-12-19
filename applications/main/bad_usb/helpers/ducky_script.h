@@ -42,6 +42,8 @@ BadUsbScript* bad_usb_script_open(
     bool load_id_cfg,
     const FuriString* layout_path);
 
+void* bad_usb_script_idle_ble(BadUsbScript* script);
+
 void bad_usb_script_close(BadUsbScript* bad_usb);
 
 void bad_usb_script_start(BadUsbScript* bad_usb);

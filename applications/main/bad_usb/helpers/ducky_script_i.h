@@ -32,6 +32,7 @@ struct BadUsbScript {
     FuriThread* thread;
     BadUsbState st;
     bool hid_initialized;
+    _Atomic bool start_pending; // Remote cannot borrow BLE while a start is queued.
     Ducky3* ducky3;
     File* ducky3_file;
     uint32_t* ducky3_offsets;

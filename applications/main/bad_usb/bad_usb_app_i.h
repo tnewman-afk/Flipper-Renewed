@@ -80,6 +80,14 @@ struct BadUsbApp {
     int connected_device; // index into devices, -1 while nothing is linked
     BadBtDevicesView* devices_view;
     Submenu* submenu;
+    struct Hid* remote;
+    void* remote_ble;
+    bool remote_connected;
+    View* dashboard;
+    bool dashboard_active;
+    bool dashboard_direct;
+    uint8_t history_position;
+    uint32_t dashboard_updated;
     char device_name_buf[BAD_BT_DEVICE_NAME_LEN];
     uint8_t options_profile;
     int options_device;
@@ -103,8 +111,10 @@ typedef enum {
     BadUsbAppViewLoading,
     BadUsbAppViewDevices,
     BadUsbAppViewSubmenu,
+    BadUsbAppViewDashboard,
 } BadUsbAppView;
 
+void bad_usb_remote_close(BadUsbApp* app);
 void bad_usb_set_interface(BadUsbApp* app, BadUsbHidInterface interface);
 
 /** Record a connection the Bluetooth thread reported, if any; true when the list changed */

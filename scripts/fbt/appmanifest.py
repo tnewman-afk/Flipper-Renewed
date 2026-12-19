@@ -70,6 +70,7 @@ class FlipperApplication:
     sources: List[str] = field(default_factory=lambda: ["*.c*"])
 
     # .fap-specific
+    fap_shared_sources: List[Tuple[str, List[str]]] = field(default_factory=list)
     cflags: List[str] = field(default_factory=list)
     fap_version: Union[str, Tuple[int]] = "0.1"
     fap_icon: Optional[str] = None
@@ -194,7 +195,10 @@ class AppManager:
                         f"App {kw.get('appid')} of type {apptype} cannot have '{app_property}' in manifest"
                     )
         else:
-            for app_property in ("fap_extbuild", "fap_private_libs", "fap_icon_assets"):
+            restricted = ["fap_extbuild", "fap_private_libs"]
+            if apptype != FlipperAppType.MENUEXTERNAL:
+                restricted.extend(["fap_icon_assets", "fap_shared_sources"])
+            for app_property in restricted:
                 if kw.get(app_property):
                     raise FlipperManifestException(
                         f"App {kw.get('appid')} of type {apptype} must not have '{app_property}' in manifest"

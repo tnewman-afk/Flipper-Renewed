@@ -1,3 +1,4 @@
+#ifndef HID_EMBEDDED
 #include "../hid.h"
 #include "../views.h"
 #include "hid_icons.h"
@@ -61,3 +62,5 @@ void hid_scene_unpair_on_exit(void* context) {
     dialog_ex_reset(app->dialog);
     popup_reset(app->popup);
 }
+
+#endif

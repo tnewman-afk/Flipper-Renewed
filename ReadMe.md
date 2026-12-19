@@ -117,9 +117,11 @@ Switching firmware? Keep your backup until you have checked your files, apps and
 | I want to… | On the Flipper | More |
 | --- | --- | --- |
 | Open an app, or one of its recent files | **OK** → Left / Right → **Down** for files | [Ribbon](documentation/renewed/Interface.md#ribbon) |
-| Pair a keyboard identity, or make a new one | BadBT → **Left** (Config) → **Profiles & Devices** | [Profiles](documentation/keyboard/bluetooth-profiles.md) |
+| Pair a keyboard identity, or make a new one | BadBT → **Profiles & Devices** | [Profiles](documentation/keyboard/bluetooth-profiles.md) |
+| Use Bluetooth Remote | BadBT → **BT Remote**, or press **Up** on an idle BLE script | [Remote controls](documentation/keyboard/bluetooth-profiles.md#bt-remote) |
+| Check the link or choose a shortcut | BadBT → **BT Dashboard** → **Right** to cycle shortcuts, **OK** to open | [Dashboard](documentation/keyboard/bluetooth-profiles.md#bt-dashboard) |
 | Rename, export or delete a profile | In that list, **Right** on the profile | [What each change does](documentation/keyboard/bluetooth-profiles.md#what-each-change-does-to-paired-devices) |
-| Run a prank | BadBT → `Pranks` → the target's folder → **OK** | [Prank library](documentation/keyboard/badkb-prank-library.md) |
+| Run a prank | BadBT → **Scripts** → `Pranks` → the target's folder → **OK** | [Prank library](documentation/keyboard/badkb-prank-library.md) |
 | Start a read from a frequency | Sub-GHz → Find frequency → **OK** | [Sub-GHz](documentation/renewed/Interface.md#sub-ghz) |
 | Control a TV, AC or projector without its remote | Infrared → Saved Remotes → `repo` → type → brand | Needs the update with the IR library |
 | Record a remote routine, or find matching buttons | Infrared → Sequences / Smart Learn | [Infrared](documentation/renewed/Interface.md#infrared) |

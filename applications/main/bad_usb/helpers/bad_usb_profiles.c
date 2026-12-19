@@ -127,6 +127,12 @@ static ProfilesState profiles_read(Storage* storage, BadBtProfileList* list, uin
         }
     }
 
+    // Optional trailing field in profile order. Old readers stop at the last Id.
+    uint8_t shortcuts[BAD_BT_PROFILES_MAX];
+    if(state == ProfilesRead && list->count && flipper_format_rewind(file) &&
+       flipper_format_read_hex(file, "RemoteShortcuts", shortcuts, list->count)) {
+        for(size_t i = 0; i < list->count; ++i) list->items[i].shortcut = shortcuts[i];
+    }
     furi_string_free(text);
     flipper_format_free(file);
     return state;
@@ -153,6 +159,11 @@ static bool profiles_write(Storage* storage, const BadBtProfileList* list, uint8
              flipper_format_write_hex(file, "MAC", profile->mac, sizeof(profile->mac)) &&
              flipper_format_write_bool(file, "Bonding", &profile->bonding, 1) &&
              flipper_format_write_uint32(file, "Pairing", &pairing, 1);
+    }
+    if(ok && list->count) {
+        uint8_t shortcuts[BAD_BT_PROFILES_MAX];
+        for(size_t i = 0; i < list->count; ++i) shortcuts[i] = list->items[i].shortcut;
+        ok = flipper_format_write_hex(file, "RemoteShortcuts", shortcuts, list->count);
     }
     ok = flipper_format_file_close(file) && ok;
     flipper_format_free(file);

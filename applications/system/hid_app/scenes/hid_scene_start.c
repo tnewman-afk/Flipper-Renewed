@@ -1,24 +1,6 @@
 #include "../hid.h"
 #include "../views.h"
 
-enum HidSubmenuIndex {
-    HidSubmenuIndexKeynote,
-    HidSubmenuIndexKeynoteVertical,
-    HidSubmenuIndexKeyboard,
-    HidSubmenuIndexNumpad,
-    HidSubmenuIndexMedia,
-    HidSubmenuIndexMusicMacOs,
-    HidSubmenuIndexMovie,
-    HidSubmenuIndexTikTok,
-    HidSubmenuIndexMouse,
-    HidSubmenuIndexMouseClicker,
-    HidSubmenuIndexMouseJiggler,
-    HidSubmenuIndexMouseJigglerStealth,
-    HidSubmenuIndexPushToTalk,
-    HidSubmenuIndexRename,
-    HidSubmenuIndexRemovePairing,
-};
-
 static void hid_scene_start_submenu_callback(void* context, uint32_t index) {
     furi_assert(context);
     Hid* app = context;
@@ -81,7 +63,7 @@ void hid_scene_start_on_enter(void* context) {
         HidSubmenuIndexPushToTalk,
         hid_scene_start_submenu_callback,
         app);
-#ifdef HID_TRANSPORT_BLE
+#if defined(HID_TRANSPORT_BLE) && !defined(HID_EMBEDDED)
     submenu_add_item(
         app->submenu,
         "Bluetooth Remote Name",
@@ -96,6 +78,10 @@ void hid_scene_start_on_enter(void* context) {
         app);
 #endif
 
+#ifdef HID_EMBEDDED
+    submenu_add_item(
+        app->submenu, "BT Dashboard", HID_EVENT_DASHBOARD, hid_scene_start_submenu_callback, app);
+#endif
     submenu_set_selected_item(
         app->submenu, scene_manager_get_scene_state(app->scene_manager, HidSceneStart));
     view_dispatcher_switch_to_view(app->view_dispatcher, HidViewSubmenu);
@@ -106,11 +92,14 @@ bool hid_scene_start_on_event(void* context, SceneManagerEvent event) {
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
+#ifndef HID_EMBEDDED
         if(event.event == HidSubmenuIndexRemovePairing) {
             scene_manager_next_scene(app->scene_manager, HidSceneUnpair);
         } else if(event.event == HidSubmenuIndexRename) {
             scene_manager_next_scene(app->scene_manager, HidSceneRename);
-        } else {
+        } else
+#endif
+        {
             HidView view_id;
 
             switch(event.event) {

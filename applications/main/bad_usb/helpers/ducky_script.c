@@ -492,6 +492,7 @@ static int32_t bad_usb_worker(void* context) {
                 worker_state = BadUsbStateWillRun; // Will run when connected
             }
             bad_usb->st.state = worker_state;
+            if(flags & WorkerEvtStartStop) bad_usb->start_pending = false;
 
         } else if(worker_state == BadUsbStateIdle) { // State: ready to start
             start = 0;
@@ -524,6 +525,7 @@ static int32_t bad_usb_worker(void* context) {
                 worker_state = BadUsbStateNotConnected; // Disconnected
             }
             bad_usb->st.state = worker_state;
+            if(flags & WorkerEvtStartStop) bad_usb->start_pending = false;
 
         } else if(worker_state == BadUsbStateWillRun) { // State: start on connection
             start = 0;
@@ -612,8 +614,8 @@ static int32_t bad_usb_worker(void* context) {
                 } else if(delay_val == SCRIPT_STATE_END) { // End of script
                     delay_val = 0;
                     worker_state = BadUsbStateIdle;
-                    bad_usb->st.state = BadUsbStateDone;
                     bad_usb->hid->release_all(bad_usb->hid_inst);
+                    bad_usb->st.state = BadUsbStateDone;
                     bad_usb->st.elapsed += (furi_get_tick() - start);
                     continue;
                 } else if(delay_val == SCRIPT_STATE_STRING_START) { // Start printing string with delays
@@ -787,6 +789,15 @@ BadUsbScript* bad_usb_script_open(
     return bad_usb;
 } //-V773
 
+void* bad_usb_script_idle_ble(BadUsbScript* script) {
+    if(script->start_pending || !script->hid_initialized ||
+       script->hid != bad_usb_hid_get_interface(BadUsbHidInterfaceBle))
+        return NULL;
+    const BadUsbWorkerState state = script->st.state;
+    return (state == BadUsbStateIdle || state == BadUsbStateDone ||
+            state == BadUsbStateNotConnected) ? script->hid_inst : NULL;
+}
+
 void bad_usb_script_close(BadUsbScript* bad_usb) {
     furi_assert(bad_usb);
     furi_thread_flags_set(furi_thread_get_id(bad_usb->thread), WorkerEvtEnd);
@@ -798,6 +809,7 @@ void bad_usb_script_close(BadUsbScript* bad_usb) {
 
 void bad_usb_script_start_stop(BadUsbScript* bad_usb) {
     furi_assert(bad_usb);
+    if(bad_usb_script_idle_ble(bad_usb)) bad_usb->start_pending = true;
     furi_thread_flags_set(furi_thread_get_id(bad_usb->thread), WorkerEvtStartStop);
 }
 

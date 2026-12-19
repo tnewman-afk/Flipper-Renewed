@@ -106,3 +106,29 @@ HOST_SCENE(badbt_devices, 8) {
     host_view_draw(v, canvas);
     if(last[0]) fprintf(stderr, "state %d: %s\n", state, last);
 }
+
+#include "applications/main/bad_usb/views/bad_bt_dashboard.c"
+
+HOST_SCENE(badbt_dashboard, 4) {
+    static View* view;
+    if(!view) view = bad_bt_dashboard_alloc();
+    BadBtProfile profile = {.id = 7, .label = "Studio", .bonding = true};
+    BadBtDevices devices = {0};
+    const uint32_t now = 1765800000;
+    if(state != 0) {
+        const uint8_t phone[6] = {1}, laptop[6] = {2};
+        bad_bt_devices_seen(&devices, 7, phone, now - 7400);
+        bad_bt_devices_seen(&devices, 7, laptop, now - 300);
+        devices.devices[0].connections = 12;
+        devices.devices[1].connections = 87;
+        strcpy(devices.devices[0].name, "Personal phone");
+        strcpy(devices.devices[1].name, "Studio laptop");
+    }
+    if(state == 3) {
+        strcpy(profile.label, "Very long profile label");
+        strcpy(devices.devices[1].name, "Really long device name");
+    }
+    bad_bt_dashboard_update(view, &profile, state == 3 ? 32 : 2, &devices, state >= 2,
+        state >= 2 ? 1 : -1, state == 2, now, state == 2 ? "Slides" : "Media");
+    host_view_draw(view, canvas);
+}

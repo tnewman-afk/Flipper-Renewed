@@ -169,6 +169,14 @@ class AppBuilder:
             [self.app.sources, "!lib"], self.app_work_dir
         )
 
+        # Compile shared code with the consuming app's flags and its own object paths.
+        for index, (directory, patterns) in enumerate(self.app.fap_shared_sources):
+            shared = self.app_work_dir.Dir(f"shared_{index}")
+            source = self.app._appdir.Dir(directory)
+            self.app_env.VariantDir(shared, source, duplicate=False)
+            self.app_env.AppendUnique(CPPPATH=[source])
+            app_sources.extend(self.app_env.GatherSources(patterns, shared))
+
         if not app_sources:
             raise UserError(f"No source files found for {self.app.appid}")
 

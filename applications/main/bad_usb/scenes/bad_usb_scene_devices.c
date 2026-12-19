@@ -73,8 +73,11 @@ bool bad_usb_scene_devices_on_event(void* context, SceneManagerEvent event) {
                 bad_usb_profiles_save(app);
                 app->connected_device = -1;
             }
-            // The script screen reopens BLE with this profile; the device reconnects to it
-            scene_manager_search_and_switch_to_previous_scene(app->scene_manager, BadUsbSceneWork);
+            // Return to the screen that opened the profile manager.
+            scene_manager_search_and_switch_to_previous_scene(
+                app->scene_manager,
+                scene_manager_has_previous_scene(app->scene_manager, BadUsbSceneWork) ?
+                    BadUsbSceneWork : BadUsbSceneHome);
         } else if(event.event == DevicesEventOptions) {
             scene_manager_next_scene(app->scene_manager, BadUsbSceneDeviceOptions);
         }

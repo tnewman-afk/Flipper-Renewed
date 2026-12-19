@@ -8,6 +8,7 @@
 
 #define TAG "HidApp"
 
+#ifndef HID_EMBEDDED
 #define HID_BT_CFG_PATH      APP_DATA_PATH(".bt_hid.cfg")
 #define HID_BT_CFG_FILE_TYPE "Flipper BT Remote Settings File"
 #define HID_BT_CFG_VERSION   1
@@ -94,8 +95,11 @@ void bt_hid_save_cfg(Hid* app) {
 
 static void bt_hid_connection_status_changed_callback(BtStatus status, void* context) {
     furi_assert(context);
-    Hid* hid = context;
-    const bool connected = (status == BtStatusConnected);
+    hid_set_connected(context, status == BtStatusConnected);
+}
+#endif
+
+void hid_set_connected(Hid* hid, bool connected) {
     notification_internal_message(
         hid->notifications, connected ? &sequence_set_blue_255 : &sequence_reset_blue);
     hid_keynote_set_connected_status(hid->hid_keynote, connected);
@@ -117,7 +121,7 @@ static uint32_t hid_ptt_menu_view(void* context) {
     return HidViewPushToTalkMenu;
 }
 
-Hid* hid_alloc() {
+Hid* hid_alloc(ViewDispatcher* dispatcher) {
     Hid* app = malloc(sizeof(Hid));
 
     // Gui
@@ -130,12 +134,17 @@ Hid* hid_alloc() {
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
 
     // View dispatcher
+#ifdef HID_EMBEDDED
+    app->view_dispatcher = dispatcher;
+#else
+    UNUSED(dispatcher);
     app->view_dispatcher = view_dispatcher_alloc();
     view_dispatcher_set_event_callback_context(app->view_dispatcher, app);
     view_dispatcher_set_custom_event_callback(app->view_dispatcher, hid_custom_event_callback);
     view_dispatcher_set_navigation_event_callback(app->view_dispatcher, hid_back_event_callback);
     view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
 
+#endif
     // Scene Manager
     app->scene_manager = scene_manager_alloc(&hid_scene_handlers, app);
 
@@ -144,6 +153,7 @@ Hid* hid_alloc() {
 
     view_dispatcher_add_view(app->view_dispatcher, HidViewSubmenu, submenu_get_view(app->submenu));
 
+#ifndef HID_EMBEDDED
     // Dialog view
     app->dialog = dialog_ex_alloc();
     view_dispatcher_add_view(app->view_dispatcher, HidViewDialog, dialog_ex_get_view(app->dialog));
@@ -157,6 +167,7 @@ Hid* hid_alloc() {
     app->popup = popup_alloc();
     view_dispatcher_add_view(app->view_dispatcher, HidViewPopup, popup_get_view(app->popup));
 
+#endif
     // Keynote view
     app->hid_keynote = hid_keynote_alloc(app);
     view_dispatcher_add_view(
@@ -239,12 +250,14 @@ void hid_free(Hid* app) {
     // Free views
     view_dispatcher_remove_view(app->view_dispatcher, HidViewSubmenu);
     submenu_free(app->submenu);
+#ifndef HID_EMBEDDED
     view_dispatcher_remove_view(app->view_dispatcher, HidViewDialog);
     dialog_ex_free(app->dialog);
     view_dispatcher_remove_view(app->view_dispatcher, HidViewTextInput);
     text_input_free(app->text_input);
     view_dispatcher_remove_view(app->view_dispatcher, HidViewPopup);
     popup_free(app->popup);
+#endif
     view_dispatcher_remove_view(app->view_dispatcher, HidViewKeynote);
     hid_keynote_free(app->hid_keynote);
     view_dispatcher_remove_view(app->view_dispatcher, HidViewKeyboard);
@@ -272,7 +285,9 @@ void hid_free(Hid* app) {
     view_dispatcher_remove_view(app->view_dispatcher, BtHidViewTikTok);
     hid_tiktok_free(app->hid_tiktok);
     scene_manager_free(app->scene_manager);
+#ifndef HID_EMBEDDED
     view_dispatcher_free(app->view_dispatcher);
+#endif
 
     // Close records
     furi_record_close(RECORD_GUI);
@@ -286,9 +301,10 @@ void hid_free(Hid* app) {
     free(app);
 }
 
+#ifndef HID_EMBEDDED
 int32_t hid_usb_app(void* p) {
     UNUSED(p);
-    Hid* app = hid_alloc();
+    Hid* app = hid_alloc(NULL);
 
     FURI_LOG_D("HID", "Starting as USB app");
 
@@ -313,7 +329,7 @@ int32_t hid_usb_app(void* p) {
 
 int32_t hid_ble_app(void* p) {
     UNUSED(p);
-    Hid* app = hid_alloc();
+    Hid* app = hid_alloc(NULL);
 
     FURI_LOG_D("HID", "Starting as BLE app");
 
@@ -367,3 +383,5 @@ int32_t hid_ble_app(void* p) {
 
     return 0;
 }
+
+#endif

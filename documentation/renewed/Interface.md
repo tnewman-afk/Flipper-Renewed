@@ -20,6 +20,8 @@ Each line of `/ext/.recents` is plain text: the number of opens, the Unix time o
 
 ## BadBT devices
 
+Open **BadBT** and choose **Scripts**, **BT Dashboard**, **BT Remote** or **Profiles & Devices**. The [dashboard](../keyboard/bluetooth-profiles.md#bt-dashboard) shows the current connection, history and a shortcut per profile. The [remote](../keyboard/bluetooth-profiles.md#bt-remote) uses the active Bluetooth profile. Press **Up** on an idle BLE script to use that connection directly. Opening a script from Archive still goes straight to its script screen.
+
 With Bluetooth selected and the script idle, press **Down** or open **Config → Profiles & Devices**. Each profile lists its recently connected devices. **IN USE** marks the active profile and **LINKED** marks the current connection.
 
 - Pick a device or profile and press **OK** to use that profile. When multiple hosts share the profile, the hosts and Bluetooth stack determine which one reconnects.

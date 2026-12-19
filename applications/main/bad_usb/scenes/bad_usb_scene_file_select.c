@@ -56,7 +56,7 @@ void bad_usb_scene_file_select_on_enter(void* context) {
         scene_manager_set_scene_state(bad_usb->scene_manager, BadUsbSceneWork, true);
         scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneWork);
     } else {
-        view_dispatcher_stop(bad_usb->view_dispatcher);
+        scene_manager_previous_scene(bad_usb->scene_manager);
     }
 }
 

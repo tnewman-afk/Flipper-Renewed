@@ -14,7 +14,7 @@ Only one profile is in use at a time. A profile can remember hosts up to the STM
 
 ## Managing profiles
 
-Open BadBT, choose a script, press **Left** for Config, set Connection to BLE and pick **Profiles & Devices** (or press **Down** on the script screen). The list shows every profile (P1, P2, … with the one in use filled in) and the devices each has connected to.
+Open **BadBT → Profiles & Devices**, or press **Down** on an idle BLE script. The list shows every profile (P1, P2, … with the one in use filled in) and the devices each has connected to.
 
 * **OK** on a profile or device: use that profile.
 * **Right** on a profile: Use, **Rename profile**, **Export profile**, **Unpair all devices**, **Delete profile**.
@@ -23,6 +23,30 @@ Open BadBT, choose a script, press **Left** for Config, set Connection to BLE an
 * **Import profile**: add a profile exported from this or another Flipper.
 
 In Config, **Profile** switches between profiles, and the Bluetooth settings below it edit the profile in use.
+
+## BT Dashboard
+
+Open **BadBT → BT Dashboard** to start Bluetooth with the active profile. To keep an idle BLE script's connection, press **Up** and select **BT Dashboard** at the end of the remote menu.
+
+The top line shows the profile. The large name under **LINKED** identifies the current device when its address is available. **WAITING** means there is no active link. The lower rows show this profile's recent devices, connection counts and the time since each last connected. History can include a device that has since unpaired.
+
+| Button | Action |
+| --- | --- |
+| Up / Down | Browse history without changing the connection |
+| Left | Open all remote controls |
+| Right | Cycle this profile's shortcut through Media, Keys, Mouse, Slides, PTT, Movie and Nums |
+| OK | Open the displayed control |
+| Back | Return to the menu that opened the dashboard |
+
+BadBT saves the shortcuts locally on exit in an optional `RemoteShortcuts` field in the profile list. Older lists default to Media. Exported profiles omit this preference. Profile identities and pairing files are unchanged.
+
+## BT Remote
+
+* **BadBT → BT Remote** starts the remote with the active profile. The script connection setting stays unchanged.
+* To switch first, open **Profiles & Devices**, highlight a profile or device, press **Right** and choose **BT Remote**. This selects that profile for future use too. Check the linked device name before sending input. If several hosts share a profile, any of them can reconnect. Selecting a row cannot force a particular host to connect.
+* On an idle BLE script, press **Up** to use the current link, including any temporary script identity. The shortcut is unavailable while running, paused or waiting to run on connection.
+* Choose a control such as Keyboard, Media, Mouse, Keynote or PushToTalk. Return to the remote list with **Back** (hold it for controls that use short Back as input). Back from the list releases held inputs. It keeps the link when returning to a script and ends the remote session when opened from a menu.
+* The standalone Bluetooth Remote keeps its own settings and pairings. Manage BadBT names and pairing through BadBT.
 
 ## What each change does to paired devices
 

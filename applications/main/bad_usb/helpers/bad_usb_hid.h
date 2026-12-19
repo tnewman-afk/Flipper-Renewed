@@ -42,6 +42,8 @@ typedef struct {
 
 const BadUsbHidApi* bad_usb_hid_get_interface(BadUsbHidInterface interface);
 
+FuriHalBleProfileBase* bad_usb_hid_remote_mode(void* inst, bool active);
+
 void bad_usb_hid_ble_remove_pairing(BadUsbHidConfig* hid_cfg);
 
 #ifdef __cplusplus

@@ -1,4 +1,5 @@
 #include "hid.h"
+#include <ble_profile/extra_profiles/hid_profile.h>
 
 #ifndef HID_TRANSPORT_BLE
 #error "HID_TRANSPORT_BLE must be defined"
