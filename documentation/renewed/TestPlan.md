@@ -16,6 +16,11 @@
 - [ ] Try Ribbon with no history, an upgraded `/ext/.recents` of bare paths, 45 files for one app (40 listed, most opened first), a file opened repeatedly rising to the top, a file deleted in Archive (gone) and one deleted from a computer (red light, buzz and removed when chosen), more than ten recent apps, a set clock and an unset one, long filenames, a custom menu and Settings. Open a recent file. Switch menu style, save and reboot. Check that the chosen style persists. In the top strip, hold Left and Right through the wrap line with a two-app menu and a menu of more than seven apps. Check a pinned FAP icon, the animated selected icon and a long name in the caption.
 - [ ] In BadBT connect two test hosts on different profiles and reconnect a previously bonded host. Check IN USE, LINKED and recent order. Rename, reboot, select a device and verify the correct profile. Remove a history entry and check that it still reconnects. Cancel profile unpairing before trying it on a disposable profile. Check rotating private addresses for duplicates.
 
+## App Search
+
+- [ ] Try a cold search with 300 or more apps. Record scan time, responsiveness to Back, free heap and stack headroom. Cancel midway, change the query and retry. Verify the top 20 and a recent app winning a tie.
+- [ ] Search for a setting and a main-menu tool. Launch a nested FAP and confirm returning to the menu. Repeat with a renamed file, two equal display names (hold OK for paths), a missing file after a scan, an unreadable app and no SD card.
+
 ## Flipkey
 
 Use an independent recovery method, disposable accounts and a test identity. Keep an existing registered card and its matching Flipper data safe. Record host OS, browser version, request type, transport, result and any timeouts. Omit keys, PINs and personal account details from logs.

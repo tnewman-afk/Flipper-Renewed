@@ -70,6 +70,7 @@ enum {
     LoaderMenuIndexApplications = (uint32_t)-1,
     LoaderMenuIndexLast = (uint32_t)-2,
     LoaderMenuIndexSettings = (uint32_t)-3,
+    LoaderMenuIndexSearch = (uint32_t)-4,
 };
 
 LoaderMenu* loader_menu_alloc(void (*closed_cb)(void*), void* context, bool settings_only) {
@@ -164,6 +165,12 @@ static void loader_menu_last_callback(void* context, uint32_t index) {
     UNUSED(context);
     const char* path = FLIPPER_EXTERNAL_APPS[FLIPPER_EXTERNAL_APPS_COUNT - 1].name;
     loader_menu_start(path);
+}
+
+static void loader_menu_search_callback(void* context, uint32_t index) {
+    UNUSED(context);
+    UNUSED(index);
+    loader_menu_start("App Search");
 }
 
 static void loader_menu_applications_callback(void* context, uint32_t index) {
@@ -509,6 +516,13 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
         &A_Plugins_14,
         LoaderMenuIndexApplications,
         loader_menu_applications_callback,
+        NULL);
+    menu_add_item(
+        app->primary_menu,
+        "App Search",
+        &I_search_10px,
+        LoaderMenuIndexSearch,
+        loader_menu_search_callback,
         NULL);
 
     MenuAppList_init(app->apps_list);

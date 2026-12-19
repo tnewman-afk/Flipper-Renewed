@@ -27,6 +27,8 @@ jobs:
         run: SANITIZE=1 python3 tests/renewed/test_heap.py
       - name: Loader and icon lifetime tests
         run: SANITIZE=1 python3 tests/renewed/test_loader.py
+      - name: App Search scans and ranking
+        run: SANITIZE=1 python3 tests/renewed/test_app_search.py
       - name: Recent files and Ribbon ranking tests
         run: SANITIZE=1 python3 tests/renewed/test_recents.py
       - name: Device history, IR sequences and Smart Learn

@@ -4,6 +4,25 @@
 
 These screens use the firmware drawing code, fonts and icons with sample data on a computer. The [device checklist](TestPlan.md) covers physical controls, USB, Bluetooth and infrared.
 
+## App Search
+
+Press **OK** on the desktop and choose **App Search** next to **Apps**.
+Type part of a display name and select Enter. Try **subghz** for Sub-GHz
+or **sgh** to match letters in order. Back cancels a scan or returns to
+your query. Press OK on a result to launch it. Hold OK to see its full name
+and location, then press Back to return to the same result.
+
+Each search reads the current app folders under `/ext/apps`, including
+settings. Registered tools use their menu labels. Other apps use the name
+inside the FAP, so renaming the file keeps it searchable. Missing SD files
+are omitted. On F7 even most main-menu tools require the SD card.
+If the scan fails, check the card and the apps folder.
+
+The list keeps the best 20 matches. Exact names come first, then prefixes,
+substrings and letters in order. Matching ignores ASCII case, spaces,
+hyphens, underscores and periods. Ribbon usage breaks ties, followed by
+alphabetical order. Refine the query to narrow a long list.
+
 ## Ribbon
 
 From the desktop, press **OK**. The strip along the top shows the menu's apps in order, up to seven at once. The selected app stays in the middle in the black tab, with its name in small print underneath. Move **Left** or **Right** to slide the strip to another app. A dotted line marks where the last app wraps around to the first. **OK** opens the app. **Down** moves from **Open** to recent files for that app. Under Settings the rows are settings pages. Press **OK** on a row to open it directly.
