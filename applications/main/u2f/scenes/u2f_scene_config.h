@@ -1,6 +1,0 @@
-ADD_SCENE(u2f, main, Main)
-ADD_SCENE(u2f, error, Error)
-ADD_SCENE(u2f, accounts, Accounts)
-ADD_SCENE(u2f, pin, Pin)
-ADD_SCENE(u2f, passkeys, Passkeys)
-ADD_SCENE(u2f, passkey_delete, PasskeyDelete)

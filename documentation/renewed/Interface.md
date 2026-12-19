@@ -34,20 +34,21 @@ Every Bluetooth setting of a profile shows what it does to paired devices before
 
 Existing profile data, scripts and the `bad_kb.fap` path remain in use. See [profile compatibility](../../COMPATIBILITY.md).
 
-## Security Key over USB
+## Flipkey: passkeys and security key
 
-**Experimental. Use a disposable test account with an independent way to sign in.** Physical USB, browser interoperability and recovery still need testing. This implementation has no independent security audit or FIDO certification.
+Flipkey turns the Flipper into a FIDO2 passkey and U2F security key. It is built on [ZeroFIDO](https://github.com/MinorGlitch/zerofido) by Alex Stoyanov and keeps the shortcut, Archive entry and U2F keys of the earlier Security Key app. Keep a second way to sign in to any account you register, as you would with any single key.
 
-1. Set a desktop PIN first for sites that request user verification. Connect the Flipper by USB and **hold Up** on the desktop. A short press still opens quick controls. To change the shortcut use **Settings → Desktop → Keybinds Setup**. Existing custom assignments take precedence.
-2. From a PIN lock, holding Up asks for the normal unlock PIN before launching the assigned Security Key. Exiting returns to the unlocked desktop. A keypad-only lock keeps its usual unlock sequence.
-3. Choose a USB security key on the test site. Read the site and account on the Flipper. **OK** approves or opens account selection. **Back** declines. When asked, use the arrows to enter the Flipper PIN on the device. After three failed attempts, lock with PIN and unlock normally before retrying. These attempts have a separate count from the desktop wipe setting.
-4. While idle, press **Down** to inspect saved passkeys. Select one and confirm deletion with **Right**. Keep a recovery method before deleting any key. Deleting **U2F Token** from Archive removes the shared identity for **all** U2F registrations and passkeys.
+1. Connect the Flipper by USB and **hold Up** on the desktop. A short press still opens quick controls. To change the shortcut use **Settings → Desktop → Keybinds Setup**. Shortcuts saved as Security Key or U2F open Flipkey. From a PIN lock, holding Up asks for the unlock PIN first. Exiting returns to the unlocked desktop.
+2. Choose a security key or passkey on the site. Check the site and account on the Flipper, then press **OK** to approve or **Back** to decline. When a site has several accounts on the Flipper, pick one from the list.
+3. The home screen lists saved passkeys. Use **Up** and **Down** to select one and **OK** to see its site and account or delete it. **Right** opens Settings, **Left** exits.
+4. In **Settings → PIN** set a PIN for sites that ask for user verification. The browser asks for it, as with other security keys. After three wrong tries in a row, choose **Resume PIN attempts** under **Settings → PIN** to try again. Eight wrong tries in total block the PIN until Flipkey is reset.
+5. **Settings → Transport** switches between USB and NFC. With NFC, hold the Flipper to an iPhone when a site asks for a security key. Android NFC is not supported yet; use USB where the phone accepts USB keys.
 
-![Security Key prompts, account selection and PIN entry](images/security_key.png)
+![Flipkey prompts, account selection and PIN entry](images/security_key.png)
 
-The app keeps its `u2f.fap` path and accepts old U2F shortcuts. It supports U2F and a subset of [CTAP 2.0](https://fidoalliance.org/specs/fido-v2.0-ps-20190130/fido-client-to-authenticator-protocol-v2.0-ps-20190130.html) with ES256, self-attestation and up to 24 discoverable passkeys. Requests expire after 30 seconds. Account selection and verification happen locally. USB client PIN and host-initiated reset are disabled. Services that require those features or a different algorithm may fail.
+The app keeps the `u2f.fap` path. It supports U2F and [CTAP 2.0](https://fidoalliance.org/specs/fido-v2.0-ps-20190130/fido-client-to-authenticator-protocol-v2.0-ps-20190130.html) with ES256, ClientPIN, the `hmac-secret` and `credProtect` extensions and up to 32 saved credentials. Attestation is local to the device and off unless chosen under **Settings → Attestation**. Requests expire after 30 seconds. Flipkey is not FIDO certified and the Flipper has no secure element.
 
-Keep the Flipper and its SD card together. Device-bound encryption and an integrity check protect the passkey records in `/ext/u2f/passkeys.u2f`. The app shares `key.u2f` and `cnt.u2f` with legacy U2F. A copied card alone cannot move these keys to another Flipper. Treat firmware, installed apps, the card and backups as trusted. Restoring an older card image can roll back credentials and counters.
+U2F registrations made with earlier firmware keep working: Flipkey uses the same `key.u2f`, `cnt.u2f` and certificate in `/ext/u2f`. Passkeys and the PIN are in `/ext/apps_data/flipkey`, with private keys sealed by this Flipper's enclave key, so a copied card cannot move them to another Flipper. Passkeys saved by the earlier Security Key app (`/ext/u2f/passkeys.u2f`) are left on the card but are not used; register those sites again. Deleting **U2F Token** in Archive erases all U2F registrations, passkeys and the PIN. Restoring an older card image can roll back credentials and counters.
 
 ## Infrared
 

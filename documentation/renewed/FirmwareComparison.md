@@ -8,7 +8,7 @@ All four builds can browse files and save favourites. Momentum and Renewed also 
 
 ## Desktop shortcuts
 
-All four include a USB security key for U2F. Renewed gives it a default shortcut. **Hold Up** on the desktop to open it. A short press opens quick controls. Existing custom keybinds take priority. You can change the assignment under **Settings → Desktop → Keybinds Setup**.
+All four include a USB security key for U2F. Renewed replaces it with Flipkey, which adds FIDO2 passkeys with a PIN and NFC for iPhone, and gives it a default shortcut. **Hold Up** on the desktop to open it. A short press opens quick controls. Existing custom keybinds take priority. You can change the assignment under **Settings → Desktop → Keybinds Setup**.
 
 ## Appearance and power
 

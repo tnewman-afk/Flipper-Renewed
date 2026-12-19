@@ -50,7 +50,7 @@ void desktop_keybinds_migrate(Desktop* desktop) {
                     }
                     if(type == DesktopKeybindTypeHold && key == DesktopKeybindKeyUp &&
                        furi_string_equal(keybind, "_")) {
-                        furi_string_set(keybind, "Security Key");
+                        furi_string_set(keybind, "Flipkey");
                     }
                     new[type][key] = keybind;
                 }
@@ -71,7 +71,7 @@ void desktop_keybinds_migrate(Desktop* desktop) {
            flipper_format_rewind(file) && flipper_format_read_string(file, "HoldUp", value) &&
            furi_string_equal(value, "_")) {
             flipper_format_rewind(file);
-            flipper_format_update_string_cstr(file, "HoldUp", "Security Key");
+            flipper_format_update_string_cstr(file, "HoldUp", "Flipkey");
         }
         furi_string_free(value);
     }
@@ -88,7 +88,7 @@ const char* desktop_keybinds_defaults[DesktopKeybindTypeMAX][DesktopKeybindKeyMA
         },
     [DesktopKeybindTypeHold] =
         {
-            [DesktopKeybindKeyUp] = "Security Key",
+            [DesktopKeybindKeyUp] = "Flipkey",
             [DesktopKeybindKeyDown] = "_",
             [DesktopKeybindKeyRight] = "Device Info",
             [DesktopKeybindKeyLeft] = "Lock with PIN",
@@ -222,6 +222,7 @@ void desktop_run_keybind(Desktop* desktop, InputType _type, InputKey _key) {
     DesktopKeybindType type = keybind_types[_type];
     DesktopKeybindKey key = keybind_keys[_key];
     FuriString* keybind = desktop_keybinds_load_one(desktop, type, key);
+    renewed_update_app_name(keybind);
 
     if(furi_string_equal(keybind, "_")) {
     } else if(furi_string_equal(keybind, "Apps Menu")) {
@@ -256,9 +257,11 @@ void desktop_run_keybind(Desktop* desktop, InputType _type, InputKey _key) {
 void desktop_launch_security_key(Desktop* desktop) {
     FuriString* binding =
         desktop_keybinds_load_one(desktop, DesktopKeybindTypeHold, DesktopKeybindKeyUp);
-    if(furi_string_equal(binding, "Security Key") || furi_string_equal(binding, "U2F") ||
+    // Earlier names of the app (Security Key, U2F) still count as Flipkey
+    renewed_update_app_name(binding);
+    if(furi_string_equal(binding, "Flipkey") ||
        furi_string_equal(binding, EXT_PATH("apps/USB/u2f.fap"))) {
-        loader_start_detached_with_gui_error(desktop->loader, "Security Key", NULL);
+        loader_start_detached_with_gui_error(desktop->loader, "Flipkey", NULL);
     }
     furi_string_free(binding);
 }

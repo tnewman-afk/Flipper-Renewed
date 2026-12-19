@@ -1,13 +1,32 @@
+# Flipkey: FIDO2 passkeys and U2F over USB and NFC.
+# Built on ZeroFIDO (GPL-3.0-or-later, Alex Stoyanov), see README.md.
+# The app keeps the u2f id so apps/USB/u2f.fap, old shortcuts and U2F keys stay valid.
 App(
     appid="u2f",
-    name="Security Key",
+    name="Flipkey",
     apptype=FlipperAppType.MENUEXTERNAL,
-    entry_point="u2f_app",
-    stack_size=3 * 1024,
+    entry_point="zerofido_main",
+    stack_size=4 * 1024,
     icon="A_U2F_14",
     order=80,
     resources="resources",
-    fap_libs=["assets", "mbedtls"],
+    sources=[
+        "*.c",
+        "!nfc_trace.c",
+        "!zerofido_usb_diagnostics.c",
+    ],
+    cdefines=[
+        "ZF_RELEASE_DIAGNOSTICS=0",
+        "ZF_USB_DIAGNOSTICS=0",
+        "ZF_AUTO_ACCEPT_REQUESTS=0",
+        "ZF_DEV_SCREENSHOT=0",
+        "ZF_DEV_FIDO2_1=0",
+        "ZF_PACKED_ATTESTATION=1",
+    ],
+    requires=["gui", "storage", "notification", "nfc"],
+    fap_libs=["assets"],
     fap_category="USB",
     fap_icon="icon.png",
+    fap_description="FIDO2 passkeys and U2F security key over USB and NFC",
+    fap_version=(1, 0),
 )

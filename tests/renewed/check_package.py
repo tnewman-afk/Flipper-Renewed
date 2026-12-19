@@ -60,7 +60,7 @@ def verify_firmware(config, parts):
 RENEWED_APPS = {
     "apps/Sub-GHz/subghz.fap": "Sub-GHz",
     "apps/Infrared/infrared.fap": "Infrared",
-    "apps/USB/u2f.fap": "Security Key",
+    "apps/USB/u2f.fap": "Flipkey",
     "apps/Tools/bad_kb.fap": "BadBT",
     "apps/assets/momentum_app.fap": "Renewed",
 }

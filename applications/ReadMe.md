@@ -32,7 +32,7 @@ Applications for main Flipper menu.
 - `lfrfid`              - LF RFID application
 - `nfc`                 - NFC application, HF rfid, EMV and etc
 - `subghz`              - SubGhz application, 433 fobs and etc
-- `u2f`                 - U2F Application
+- `u2f`                 - Flipkey: FIDO2 passkeys and U2F security key (based on ZeroFIDO)
 
 
 ## External

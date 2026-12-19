@@ -8,7 +8,7 @@
 static inline const char* renewed_app_name(const char* name) {
     if(!strcmp(name, "Momentum")) return "Renewed";
     if(!strcmp(name, "Bad KB") || !strcmp(name, "Bad USB")) return "BadBT";
-    if(!strcmp(name, "U2F")) return "Security Key";
+    if(!strcmp(name, "U2F") || !strcmp(name, "Security Key")) return "Flipkey";
     return name;
 }
 

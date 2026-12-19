@@ -6,7 +6,7 @@
 
 - The [Ribbon menu](documentation/renewed/Interface.md) brings recent files and Settings pages to the main menu. Its top strip shows up to seven apps in order, with the selected one in the middle and its name in small print. Renewed art now appears in the updater, completion screen, seven-page tour and bundled pack.
 - BadBT groups recently connected devices by Bluetooth profile. Select a device to switch to its profile. Existing scripts and profile keys retain their paths.
-- Hold Up on the desktop to open Security Key. Experimental USB passkeys, account selection and local PIN prompts sit alongside U2F. Use a test account and keep a separate sign-in method.
+- Security Key is now [Flipkey](documentation/renewed/Interface.md#flipkey-passkeys-and-security-key), built on ZeroFIDO. It adds FIDO2 passkeys with ClientPIN, NFC for iPhone, and saved-passkey management. Hold Up on the desktop opens it. Existing U2F registrations and Security Key shortcuts keep working. Passkeys saved by the earlier Security Key app need registering again.
 - Infrared records and saves multi-remote sequences on the device. Smart Learn suggests matching buttons from local files.
 - Sub-GHz groups manual modes and explains the frequency analyser shortcut. Press OK to select the frequency and open Read.
 - The updater checker verifies the new app names and imports, first-run image and asset packs. Incremental builds discard obsolete generated packs.

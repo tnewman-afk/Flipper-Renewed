@@ -158,8 +158,8 @@ typedef struct { const char* text; } FuriString;
 #define furi_string_set_str(s,v) ((s)->text=(v))
 """ + names[names.index("static inline const char* renewed_app_name"):] + r"""
 int main(void) {
-    const char* old[] = {"Bad USB","Bad KB","Momentum","U2F","/ext/U2F.ir","Security Key","_"};
-    const char* now[] = {"BadBT","BadBT","Renewed","Security Key","/ext/U2F.ir","Security Key","_"};
+    const char* old[] = {"Bad USB","Bad KB","Momentum","U2F","/ext/U2F.ir","Security Key","Flipkey","_"};
+    const char* now[] = {"BadBT","BadBT","Renewed","Flipkey","/ext/U2F.ir","Flipkey","Flipkey","_"};
     for(size_t i = 0; i < sizeof(old)/sizeof(*old); i++) {
         FuriString entry = {old[i]};
         renewed_update_app_name(&entry);

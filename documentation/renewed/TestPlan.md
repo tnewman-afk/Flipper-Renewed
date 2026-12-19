@@ -12,19 +12,20 @@
 ## Interface and compatibility
 
 - [ ] Check the wordmark while installing, the completion splash and all seven intro screens. Advance with OK and Right, return with Left and skip with Back. Check the old Momentum pack choice maps to Renewed without changing other packs.
-- [ ] Start with a saved menu containing Momentum, Bad KB and U2F. Open it in the editor, save it and reboot. Verify Renewed, BadBT and Security Key keep their positions. Test old shortcuts, a custom Hold Up and a deliberately disabled Hold Up after migration.
+- [ ] Start with a saved menu containing Momentum, Bad KB and U2F. Open it in the editor, save it and reboot. Verify Renewed, BadBT and Flipkey keep their positions. Test old shortcuts, a custom Hold Up and a deliberately disabled Hold Up after migration.
 - [ ] Try Ribbon with no history, an upgraded `/ext/.recents` of bare paths, 45 files for one app (40 listed, most opened first), a file opened repeatedly rising to the top, a file deleted in Archive (gone) and one deleted from a computer (red light, buzz and removed when chosen), more than ten recent apps, a set clock and an unset one, long filenames, a custom menu and Settings. Open a recent file. Switch menu style, save and reboot. Check that the chosen style persists. In the top strip, hold Left and Right through the wrap line with a two-app menu and a menu of more than seven apps. Check a pinned FAP icon, the animated selected icon and a long name in the caption.
 - [ ] In BadBT connect two test hosts on different profiles and reconnect a previously bonded host. Check IN USE, LINKED and recent order. Rename, reboot, select a device and verify the correct profile. Remove a history entry and check that it still reconnects. Cancel profile unpairing before trying it on a disposable profile. Check rotating private addresses for duplicates.
 
-## USB Security Key
+## Flipkey
 
-Use an independent recovery method, disposable accounts and a test identity. Keep an existing registered card and its matching Flipper data safe. Record host OS, browser version, request type, result and any timeouts. Omit keys, PINs and personal account details from logs.
+Use an independent recovery method, disposable accounts and a test identity. Keep an existing registered card and its matching Flipper data safe. Record host OS, browser version, request type, transport, result and any timeouts. Omit keys, PINs and personal account details from logs.
 
-- [ ] Check tap Up, hold Up and the PIN-locked shortcut. Cancel unlock, then unlock successfully. Confirm the app launches only after unlock, and that Back restores normal USB and returns to an unlocked desktop.
-- [ ] On a test card verify an existing U2F registration before and after updating. Test a new non-discoverable credential, then two passkeys for one site. Restart the app, reboot and choose each account. Compare results across at least two browsers.
-- [ ] Verify prompts for long site names, user verification with and without a desktop PIN, Back, host cancellation, disconnect and timeout. Ensure a late button press cannot approve another request. Check that three key PIN errors block further attempts and leave the desktop failure count unchanged. A keypad-only lock must leave the block intact. Unlock with the correct PIN to clear it.
-- [ ] With a spare identity only, check full and read-only cards, a missing counter, an interrupted rename and a damaged passkey file. Confirm existing data survives and no success is reported after a failed write. Cancel a single deletion, then confirm one and check that other accounts remain usable. Check that Archive warns before deleting the entire identity, then cancel.
-- [ ] Measure stack and heap headroom during signing and a full 24-entry account list. Verify the actual enclave encryption path on F7. Arrange separate security review before relying on the app for valuable accounts.
+- [ ] Check tap Up, hold Up and the PIN-locked shortcut, with Hold Up saved as Flipkey, Security Key and U2F. Cancel unlock, then unlock successfully. Confirm the app launches only after unlock, and that exiting restores normal USB and returns to an unlocked desktop.
+- [ ] On a card used with the earlier Security Key or stock U2F, sign in with an existing U2F registration before and after updating. Confirm `key.u2f` gains a `Mac` line, the factory certificate in `/ext/u2f/assets` is unchanged and the counter keeps rising.
+- [ ] Register a non-discoverable credential and two passkeys for one site. Restart the app, reboot and choose each account. Compare at least two browsers. Set, change and remove the ClientPIN, and check three wrong tries, Resume PIN attempts and the blocked state.
+- [ ] Switch to NFC and sign in from an iPhone. Switch back to USB. Verify Back, host cancellation, disconnect and the 30-second timeout, and that a late button press cannot approve another request.
+- [ ] Delete one passkey and check other accounts still work. Check that Archive warns before deleting U2F Token, cancel, then delete on a spare identity and confirm U2F keys, passkeys and the PIN are gone.
+- [ ] Measure stack and heap headroom during signing over USB and NFC with 32 saved credentials.
 
 ## Infrared and Sub-GHz
 

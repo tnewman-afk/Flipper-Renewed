@@ -48,7 +48,7 @@ static const uint8_t hid_u2f_report_desc[] = {
 };
 
 static const struct usb_string_descriptor dev_manuf_desc = USB_STRING_DESC("Flipper Devices Inc.");
-static const struct usb_string_descriptor dev_prod_desc = USB_STRING_DESC("Renewed Security Key");
+static const struct usb_string_descriptor dev_prod_desc = USB_STRING_DESC("Flipkey");
 
 /* Device descriptor */
 static const struct usb_device_descriptor hid_u2f_device_desc = {

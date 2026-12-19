@@ -35,12 +35,10 @@ jobs:
           SANITIZE=1 python3 tests/renewed/test_badbt_profiles.py
           python3 tests/renewed/test_ir_library.py
           SANITIZE=1 python3 tests/renewed/test_infrared.py
-      - name: Security Key protocol tests
+      - name: Flipkey protocol and U2F tests
         run: |
-          python3 tests/renewed/test_ctap2.py
-          python3 tests/renewed/test_passkey_store.py
-          SANITIZE=1 python3 tests/renewed/test_key_identity.py
-          SANITIZE=1 python3 tests/renewed/test_hid.py
+          python3 tests/flipkey/run_native.py
+          SANITIZE=1 python3 tests/flipkey/test_u2f_compat.py
       - name: Production interpreter regression tests
         run: SANITIZE=1 python3 tests/keyboard/test_ducky3.py
       - name: Legacy mode boundary and indexed file-reader tests

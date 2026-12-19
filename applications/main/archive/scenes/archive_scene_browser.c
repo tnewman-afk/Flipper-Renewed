@@ -51,7 +51,7 @@ const char* archive_get_flipper_app_name(ArchiveFileTypeEnum file_type) {
     case ArchiveFileTypePhone:
         return SIM800_APP_PATH;
     case ArchiveFileTypeU2f:
-        return "Security Key";
+        return "Flipkey";
     case ArchiveFileTypeT5577:
         return T5577_APP_PATH;
     case ArchiveFileTypeUpdateManifest:

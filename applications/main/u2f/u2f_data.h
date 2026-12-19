@@ -1,35 +1,17 @@
 #pragma once
+/* Where Flipkey keeps its data. Shared with Archive and the boot migration.
+ * U2F keeps the long-standing /ext/u2f layout so existing registrations keep working. */
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+#include <storage/storage.h>
 
-#include <furi.h>
+#define U2F_DATA_FOLDER   EXT_PATH("u2f")
+#define U2F_ASSETS_FOLDER U2F_DATA_FOLDER "/assets"
+#define U2F_CERT_FILE     U2F_ASSETS_FOLDER "/cert.der"
+#define U2F_CERT_KEY_FILE U2F_ASSETS_FOLDER "/cert_key.u2f"
+#define U2F_KEY_FILE      U2F_DATA_FOLDER "/key.u2f"
+#define U2F_CNT_FILE      U2F_DATA_FOLDER "/cnt.u2f"
+/* Passkeys saved by the earlier Security Key app. Flipkey leaves this file alone. */
+#define U2F_PASSKEY_FILE  U2F_DATA_FOLDER "/passkeys.u2f"
 
-#define U2F_DATA_FOLDER   EXT_PATH("u2f/")
-#define U2F_CERT_FILE     U2F_DATA_FOLDER "assets/cert.der"
-#define U2F_CERT_KEY_FILE U2F_DATA_FOLDER "assets/cert_key.u2f"
-#define U2F_KEY_FILE      U2F_DATA_FOLDER "key.u2f"
-#define U2F_CNT_FILE      U2F_DATA_FOLDER "cnt.u2f"
-#define U2F_PASSKEY_FILE  U2F_DATA_FOLDER "passkeys.u2f"
-#define U2F_CERT_MAX_LEN  4096
-
-bool u2f_data_check(bool cert_only);
-
-bool u2f_data_cert_check(void);
-
-uint32_t u2f_data_cert_load(uint8_t* cert);
-
-bool u2f_data_cert_key_load(uint8_t* cert_key);
-
-bool u2f_data_key_load(uint8_t* device_key);
-
-bool u2f_data_key_generate(uint8_t* device_key);
-
-bool u2f_data_cnt_read(uint32_t* cnt);
-
-bool u2f_data_cnt_write(uint32_t cnt);
-
-#ifdef __cplusplus
-}
-#endif
+/* Passkeys, PIN and settings */
+#define FLIPKEY_DATA_FOLDER EXT_PATH("apps_data/flipkey")

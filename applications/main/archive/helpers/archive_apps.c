@@ -90,6 +90,8 @@ void archive_app_delete_file(void* context, const char* path) {
             storage_common_remove(fs_api, U2F_PASSKEY_FILE);
             storage_common_remove(fs_api, U2F_PASSKEY_FILE ".bak");
             storage_common_remove(fs_api, U2F_PASSKEY_FILE ".tmp");
+            // Flipkey passkeys, PIN and settings
+            storage_simply_remove_recursive(fs_api, FLIPKEY_DATA_FOLDER);
         }
         furi_record_close(RECORD_STORAGE);
 

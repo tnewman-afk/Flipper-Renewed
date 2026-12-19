@@ -94,7 +94,7 @@
 Press **OK** and pick an app with **Left** and **Right**. Press **Down** to jump straight back into its recent files, with the ones you use most at the top. A quick tour shows you around on first boot.
 
 <p align="center">
-  <img src="documentation/renewed/images/interface.png" alt="Install screen, first-boot tour, Ribbon menu, BadBT devices and Security Key prompts" width="88%">
+  <img src="documentation/renewed/images/interface.png" alt="Install screen, first-boot tour, Ribbon menu, BadBT devices and Flipkey prompts" width="88%">
 </p>
 
 Hold **Up** on the desktop and your Flipper becomes a **USB security key** for signing in to websites, with passkeys and a PIN you enter on the Flipper. It's experimental, so try it on a test account first. [How it works](documentation/renewed/Interface.md#security-key-over-usb).
@@ -173,7 +173,7 @@ CI runs the full set on every push; see [`.github/workflows/flipper-renewed.yml`
 
 | | |
 | --- | --- |
-| [Using Flipper Renewed](documentation/renewed/Interface.md) | Ribbon, BadBT devices, Security Key, Infrared, Sub-GHz |
+| [Using Flipper Renewed](documentation/renewed/Interface.md) | Ribbon, BadBT devices, Flipkey, Infrared, Sub-GHz |
 | [Bluetooth profiles](documentation/keyboard/bluetooth-profiles.md) | Create, rename, export and import, and what each setting does to pairings |
 | [DuckyScript 3](documentation/keyboard/ducky-script-3.md) | Tutorial, command reference and compatibility |
 | [Prank library](documentation/keyboard/badkb-prank-library.md) | All 76 scripts, and how each was tested |
