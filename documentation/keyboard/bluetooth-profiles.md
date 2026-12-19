@@ -34,11 +34,33 @@ The top line shows the profile. The large name under **LINKED** identifies the c
 | --- | --- |
 | Up / Down | Browse history without changing the connection |
 | Left | Open all remote controls |
-| Right | Cycle this profile's shortcut through Media, Keys, Mouse, Slides, PTT, Movie and Nums |
+| Right | Cycle this profile's shortcut through Media, Keys, Mouse, Slides, PTT, Movie, Nums and Pads |
 | OK | Open the displayed control |
 | Back | Return to the menu that opened the dashboard |
 
 BadBT saves the shortcuts locally on exit in an optional `RemoteShortcuts` field in the profile list. Older lists default to Media. Exported profiles omit this preference. Profile identities and pairing files are unchanged.
+
+## Custom Presets
+
+Open **BadBT > BT Remote > Custom Presets**. Highlight a layout with Up or Down.
+OK uses it immediately. Set the dashboard shortcut to **Pads** to reopen the
+last layout used on this profile.
+
+| Layout | Up | Down | Left | Right | OK |
+|---|---|---|---|---|---|
+| Study | 4 | 2 | 1 | 3 | Space |
+| Slides | F5 | Esc | Page Up | Page Down | Space |
+| Music | Volume up | Volume down | Previous | Next | Play or pause |
+
+Press Right on the layout list to edit. Up and Down select a button. Left and
+Right step through single keys, media controls and Off. **auto** marks the
+original assignment. OK saves and Back cancels. If saving fails, retry or
+cancel. In live mode press one button at a time. Back returns to the list.
+Host apps decide how to interpret each key. There are no macros or chords.
+
+The optional local `ButtonMapV1` records follow the profile ID through renames
+and reordering. Old lists and new imports start with the defaults. Exports
+omit these controls. An invalid action disables that button.
 
 ## BT Remote
 

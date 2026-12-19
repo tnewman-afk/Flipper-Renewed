@@ -9,6 +9,10 @@ static void hid_scene_start_submenu_callback(void* context, uint32_t index) {
 
 void hid_scene_start_on_enter(void* context) {
     Hid* app = context;
+#ifdef HID_EMBEDDED
+    submenu_add_item(
+        app->submenu, "Custom Presets", HID_EVENT_PRESETS, hid_scene_start_submenu_callback, app);
+#endif
     submenu_add_item(
         app->submenu, "Keynote", HidSubmenuIndexKeynote, hid_scene_start_submenu_callback, app);
     submenu_add_item(

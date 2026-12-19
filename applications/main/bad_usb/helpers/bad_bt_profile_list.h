@@ -24,6 +24,14 @@ typedef enum {
     BadBtPairingCount,
 } BadBtPairing;
 
+#define BAD_BT_PADS 3
+#define BAD_BT_BUTTONS 5
+
+typedef struct {
+    uint8_t selected;
+    uint8_t action[BAD_BT_PADS][BAD_BT_BUTTONS];
+} BadBtMappings;
+
 typedef struct {
     uint8_t id;
     char label[BAD_BT_PROFILE_LABEL_LEN]; /**< what the Flipper calls it */
@@ -32,6 +40,7 @@ typedef struct {
     bool bonding; /**< remember new pairings */
     uint8_t pairing; /**< BadBtPairing */
     uint8_t shortcut; /**< Local dashboard preference. Zero is Media. */
+    BadBtMappings mappings;
 } BadBtProfile;
 
 typedef struct {

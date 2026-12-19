@@ -70,6 +70,10 @@ static bool bad_bt_app_take_connection(BadUsbApp* app) {
     return linked;
 }
 #define bad_usb_profiles_number(app, id) 2u
+#define HID_EVENT_PRESETS 0x401
+#define bad_bt_presets_link(app, linked) ((void)0)
+#define bad_bt_presets_open(app, direct) ((void)0)
+#define bad_bt_presets_close(app) ((void)0)
 #define HID_EVENT_DASHBOARD 0x400
 #define DASHBOARD_KEY_BASE 0x500
 #define InputKeyLeft 0
@@ -157,6 +161,8 @@ static BadBtProfile* bad_usb_profiles_active(BadUsbApp* app) {
 static int selected;
 #define scene_manager_handle_custom_event(manager, choice) (selected = (choice))
 #define view_dispatcher_switch_to_view(dispatcher, view) (selected = -1)
+#define HID_EVENT_PRESETS 0x401
+#define bad_bt_presets_open(app, direct) (selected = HID_EVENT_PRESETS)
 #define dashboard_refresh(app) ((void)0)
 """ + menu + table + shortcut + action + r"""
 int main(void) {
@@ -179,7 +185,10 @@ int main(void) {
     bad_bt_profile_list_remove(&app.profiles, 3);
     dashboard_action(&app, InputKeyOk);
     assert(!app.dashboard_active && !app.dashboard_direct && selected == HidSubmenuIndexKeyboard);
-    for(size_t i = 1; i < COUNT_OF(shortcuts); ++i) dashboard_action(&app, InputKeyRight);
+    for(size_t i = 2; i < COUNT_OF(shortcuts); ++i) dashboard_action(&app, InputKeyRight);
+    dashboard_action(&app, InputKeyOk);
+    assert(selected == HID_EVENT_PRESETS);
+    dashboard_action(&app, InputKeyRight);
     assert(dashboard_shortcut(&app) == 0);
     dashboard_action(&app, InputKeyLeft);
     assert(selected == -1);

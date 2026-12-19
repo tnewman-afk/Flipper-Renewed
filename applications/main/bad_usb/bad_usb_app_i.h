@@ -84,6 +84,7 @@ struct BadUsbApp {
     void* remote_ble;
     bool remote_connected;
     View* dashboard;
+    View* pad_view;
     bool dashboard_active;
     bool dashboard_direct;
     uint8_t history_position;
@@ -112,6 +113,7 @@ typedef enum {
     BadUsbAppViewDevices,
     BadUsbAppViewSubmenu,
     BadUsbAppViewDashboard,
+    BadUsbAppViewPads,
 } BadUsbAppView;
 
 void bad_usb_remote_close(BadUsbApp* app);

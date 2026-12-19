@@ -64,4 +64,6 @@ Not yet performed:
 4. Open Remote from home with scripts set to USB. Exit and confirm USB remains selected for scripts. Check cancellation of the script browser and direct script opening from Archive.
 5. Open BT Dashboard from home and from the remote list. Check live link updates during disconnect and reconnect. Browse history without changing the current host. Set different shortcuts for two profiles, exit, reopen and verify each shortcut. Repeat with an older profile list and check that both pairings survive.
 
+6. Edit Study on one profile, leave the other unchanged, restart and compare both. Confirm Cancel and Off. Try all three layouts, including the Pads shortcut. Disconnect while holding a key, then reconnect and check for stuck keys.
+
 Record device model, radio-stack type, host OS, build commit, result and any failure in a separate test log. Do not mark these checks passed from compiler or host-unit-test results alone.

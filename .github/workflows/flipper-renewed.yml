@@ -34,6 +34,7 @@ jobs:
           SANITIZE=1 python3 tests/renewed/test_badbt_devices.py
           SANITIZE=1 python3 tests/renewed/test_badbt_profiles.py
           SANITIZE=1 python3 tests/renewed/test_badbt_remote.py
+          SANITIZE=1 python3 tests/renewed/test_badbt_presets.py
           python3 tests/renewed/test_ir_library.py
           SANITIZE=1 python3 tests/renewed/test_infrared.py
       - name: Signal School history and comparison tests

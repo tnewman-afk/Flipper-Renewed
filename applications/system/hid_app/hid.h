@@ -59,6 +59,7 @@ enum HidSubmenuIndex {
 
 #ifdef HID_EMBEDDED
 #define HID_EVENT_DASHBOARD 0x400
+#define HID_EVENT_PRESETS 0x401
 #endif
 
 typedef struct Hid Hid;

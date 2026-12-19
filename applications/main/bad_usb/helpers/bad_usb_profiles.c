@@ -133,6 +133,15 @@ static ProfilesState profiles_read(Storage* storage, BadBtProfileList* list, uin
        flipper_format_read_hex(file, "RemoteShortcuts", shortcuts, list->count)) {
         for(size_t i = 0; i < list->count; ++i) list->items[i].shortcut = shortcuts[i];
     }
+    // Separate optional records use stable profile IDs, independent of list order.
+    uint8_t pad[1 + sizeof(BadBtMappings)];
+    if(state == ProfilesRead && flipper_format_rewind(file)) {
+        for(size_t i = 0; i < list->count; ++i) {
+            if(!flipper_format_read_hex(file, "ButtonMapV1", pad, sizeof(pad))) break;
+            int pos = bad_bt_profile_list_find(list, pad[0]);
+            if(pos >= 0) memcpy(&list->items[pos].mappings, pad + 1, sizeof(BadBtMappings));
+        }
+    }
     furi_string_free(text);
     flipper_format_free(file);
     return state;
@@ -164,6 +173,12 @@ static bool profiles_write(Storage* storage, const BadBtProfileList* list, uint8
         uint8_t shortcuts[BAD_BT_PROFILES_MAX];
         for(size_t i = 0; i < list->count; ++i) shortcuts[i] = list->items[i].shortcut;
         ok = flipper_format_write_hex(file, "RemoteShortcuts", shortcuts, list->count);
+    }
+    _Static_assert(sizeof(BadBtMappings) == 16, "ButtonMapV1 format");
+    for(size_t i = 0; ok && i < list->count; ++i) {
+        uint8_t pad[1 + sizeof(BadBtMappings)] = {list->items[i].id};
+        memcpy(pad + 1, &list->items[i].mappings, sizeof(BadBtMappings));
+        ok = flipper_format_write_hex(file, "ButtonMapV1", pad, sizeof(pad));
     }
     ok = flipper_format_file_close(file) && ok;
     flipper_format_free(file);

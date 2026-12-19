@@ -2,11 +2,12 @@
 #include "hid.h"
 #include "../views/bad_bt_dashboard.h"
 #include "views.h"
+#include "../views/bad_bt_presets.h"
 
 // The position in this table is saved per profile. Append new entries at the end.
 static const struct {
     const char* label;
-    enum HidSubmenuIndex index;
+    uint32_t index;
 } shortcuts[] = {
     {"Media", HidSubmenuIndexMedia},
     {"Keys", HidSubmenuIndexKeyboard},
@@ -15,6 +16,7 @@ static const struct {
     {"PTT", HidSubmenuIndexPushToTalk},
     {"Movie", HidSubmenuIndexMovie},
     {"Nums", HidSubmenuIndexNumpad},
+    {"Pads", HID_EVENT_PRESETS},
 };
 
 #define DASHBOARD_KEY_BASE 0x500
@@ -73,6 +75,8 @@ static void dashboard_action(BadUsbApp* app, InputKey key) {
         app->dashboard_direct = false;
         if(key == InputKeyLeft) {
             view_dispatcher_switch_to_view(app->view_dispatcher, HidViewSubmenu);
+        } else if(shortcuts[dashboard_shortcut(app)].index == HID_EVENT_PRESETS) {
+            bad_bt_presets_open(app, true);
         } else {
             scene_manager_handle_custom_event(
                 app->remote->scene_manager, shortcuts[dashboard_shortcut(app)].index);
@@ -100,6 +104,7 @@ static void bad_usb_remote_update(BadUsbApp* app, bool force) {
     if(!linked) app->connected_device = -1;
     if(force || linked != app->remote_connected) {
         app->remote_connected = linked;
+        bad_bt_presets_link(app, linked);
         hid_set_connected(app->remote, linked);
         changed = true;
     }
@@ -160,6 +165,10 @@ bool bad_usb_scene_remote_on_event(void* context, SceneManagerEvent event) {
         if(handled) bad_usb_remote_update(app, true);
         return handled;
     } else if(event.type == SceneManagerEventTypeCustom) {
+        if(event.event == HID_EVENT_PRESETS) {
+            bad_bt_presets_open(app, false);
+            return true;
+        }
         if(event.event == HID_EVENT_DASHBOARD) {
             dashboard_open(app);
             return true;
@@ -177,6 +186,7 @@ void bad_usb_remote_close(BadUsbApp* app) {
     if(!app->remote) return;
     // Leave any active control and stop its timers before releasing the link.
     view_dispatcher_switch_to_view(app->view_dispatcher, BadUsbAppViewLoading);
+    bad_bt_presets_close(app);
     dashboard_close(app);
     hid_free(app->remote);
     app->remote = NULL;
