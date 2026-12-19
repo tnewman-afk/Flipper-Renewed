@@ -47,6 +47,8 @@ void subghz_scene_start_on_enter(void* context) {
         subghz_scene_start_submenu_callback,
         subghz);
     submenu_add_item(
+        menu, "Signal School", SubmenuIndexSchool, subghz_scene_start_submenu_callback, subghz);
+    submenu_add_item(
         menu, "Quick guide", SubmenuIndexGuide, subghz_scene_start_submenu_callback, subghz);
     const uint32_t selected =
         scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneStart);
@@ -83,6 +85,10 @@ bool subghz_scene_start_on_event(void* context, SceneManagerEvent event) {
             return true;
         } else if(event.event == SubmenuIndexAddManually) {
             scene_manager_next_scene(subghz->scene_manager, SubGhzSceneAddChoice);
+            return true;
+        } else if(event.event == SubmenuIndexSchool) {
+            scene_manager_set_scene_state(subghz->scene_manager, SubGhzSceneStart, event.event);
+            scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSchool);
             return true;
         } else if(event.event == SubmenuIndexGuide) {
             scene_manager_set_scene_state(

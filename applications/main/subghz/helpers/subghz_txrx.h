@@ -1,6 +1,7 @@
 #pragma once
 
 #include "subghz_types.h"
+#include "signal_school.h"
 
 #include <lib/subghz/subghz_worker.h>
 #include <lib/subghz/subghz_setting.h>
@@ -465,6 +466,8 @@ SubGhzReceiver* subghz_txrx_get_receiver(SubGhzTxRx* instance); // TODO use only
  * @param level Sample level
  * @param duration Sample duration, us
  */
+void subghz_txrx_clear_trace(SubGhzTxRx* instance);
+const SchoolTrace* subghz_txrx_trace(SubGhzTxRx* instance);
 void subghz_txrx_decode(SubGhzTxRx* instance, bool level, uint32_t duration);
 
 /** Get the total air decoded so far

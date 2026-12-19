@@ -240,6 +240,7 @@ uint16_t subghz_history_get_last_index(SubGhzHistory* instance);
  * @param instance  - SubGhzHistory instance
  * @param context    - SubGhzProtocolCommon context
  * @param preset    - SubGhzRadioPreset preset
+ * @param trace     - recent timings from the decoder worker
  * @param air_time  - air decoded so far, ms, see subghz_txrx_get_air_time_ms()
  * @return bool;
  */
@@ -247,7 +248,10 @@ bool subghz_history_add_to_history(
     SubGhzHistory* instance,
     void* context,
     SubGhzRadioPreset* preset,
+    const SchoolTrace* trace,
     uint32_t air_time);
+
+SchoolTrace subghz_history_get_trace(SubGhzHistory* instance, uint16_t idx);
 
 /** Get SubGhzProtocolCommonLoad to load into the protocol decoder bin data
  * 

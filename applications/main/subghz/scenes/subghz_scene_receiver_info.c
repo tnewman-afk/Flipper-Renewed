@@ -132,6 +132,13 @@ void subghz_scene_receiver_info_on_enter(void* context) {
 bool subghz_scene_receiver_info_on_event(void* context, SceneManagerEvent event) {
     SubGhz* subghz = context;
     if(event.type == SceneManagerEventTypeCustom) {
+        if(event.event == SubGhzCustomEventExplain) {
+            if(subghz->state_notifications != SubGhzNotificationStateTx &&
+               subghz->state_notifications != SubGhzNotificationStateTxWait) {
+                scene_manager_next_scene(subghz->scene_manager, SubGhzSceneSchool);
+            }
+            return true;
+        }
         if(event.event == SubGhzCustomEventSceneReceiverInfoTxStart) {
             if(!subghz_scene_receiver_info_update_parser(subghz, NULL, NULL)) {
                 return false;

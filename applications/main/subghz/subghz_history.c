@@ -37,6 +37,7 @@ typedef struct {
 static void subghz_history_tx_block_refresh(SubGhzHistory* instance);
 
 struct SubGhzHistory {
+    SchoolHistory school;
     uint32_t last_update_air_time;
     uint16_t last_index_write;
     // 32-bit, not the decoders' 8-bit hash: far fewer distinct signals collide and get
@@ -50,6 +51,7 @@ struct SubGhzHistory {
 
 SubGhzHistory* subghz_history_alloc(void) {
     SubGhzHistory* instance = malloc(sizeof(SubGhzHistory));
+    instance->school = (SchoolHistory){0};
     instance->tmp_string = furi_string_alloc();
     instance->history = malloc(sizeof(SubGhzHistoryStruct));
     SubGhzHistoryItemArray_init(instance->history->data);
@@ -132,6 +134,7 @@ void subghz_history_reset(SubGhzHistory* instance) {
             flipper_format_free(item->flipper_string);
             item->type = 0;
         }
+    instance->school = (SchoolHistory){0};
     SubGhzHistoryItemArray_reset(instance->history->data);
     subghz_txrx_tx_block_reserve(SUBGHZ_TX_MIN_FREE_BLOCK_DEFAULT);
     instance->full = false;
@@ -151,6 +154,7 @@ void subghz_history_delete_item(SubGhzHistory* instance, uint16_t idx) {
         free(item->preset);
         flipper_format_free(item->flipper_string);
         item->type = 0;
+        school_remove(&instance->school, idx);
         SubGhzHistoryItemArray_remove_v(instance->history->data, idx, idx + 1);
         instance->last_index_write--;
         // Something real changed, so the next check measures the heap as it is now
@@ -433,10 +437,15 @@ static bool subghz_history_format_dynamic_item(
     return true;
 }
 
+SchoolTrace subghz_history_get_trace(SubGhzHistory* instance, uint16_t idx) {
+    return school_lookup(&instance->school, idx);
+}
+
 bool subghz_history_add_to_history(
     SubGhzHistory* instance,
     void* context,
     SubGhzRadioPreset* preset,
+    const SchoolTrace* trace,
     uint32_t air_time) {
     furi_assert(instance);
     furi_assert(context);
@@ -501,6 +510,7 @@ bool subghz_history_add_to_history(
     item->preset->longitude = preset->longitude;
     furi_hal_rtc_get_datetime(&item->datetime);
     item->hash_data = code_hash_data;
+    school_remember(&instance->school, instance->last_index_write, trace);
     item->protocol = decoder_base->protocol;
     item->repeats = repeats;
     item->latitude = preset->latitude;

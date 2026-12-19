@@ -77,6 +77,14 @@ The largest matching group supplies up to 24 suggested buttons. A match is a sug
 
 ## Sub-GHz
 
+### Signal School
+
+Open **Sub-GHz → Signal School** for a receive-only lesson inspired by [Baris Mert's Signal School](https://github.com/barismert98/signal-school). OK alternates two simulated Princeton buttons. Use Left and Right for Reading, Explain, Compare, Pulses and Learn. Up and Down select a pulse and show its duration in microseconds. The diagram scales widths for readability.
+
+In **Read** or **Decode RAW**, open a history item and hold Left. Short Left also works when GPS is off. Back returns to the selected entry. Compare finds the nearest earlier entry with matching protocol, type, length, frequency and preset. Fixed signals show the number of differences in up to 64 visible bits. Other formats show context only. A match does not identify a device. The last four added readings retain up to 24 timings each in RAM. These are the pulse tails seen at decode time, not necessarily a full frame. School never transmits or writes a capture.
+
+Hardware check still needed. Compare two readings from a personal test remote, switch presets, open an older reading after five newer ones, then check GPS and Back navigation with both internal and external receivers.
+
 Start with **Read signals**, **Saved signals** or **Find frequency**. On a selected frequency, **OK** saves the frequency and opens Read with hopping off. **Hold OK** saves it and stays on the analyser. **Add manually** groups Standard and Advanced. **Quick guide** explains the choices on the device.
 
 ## How the menu was chosen

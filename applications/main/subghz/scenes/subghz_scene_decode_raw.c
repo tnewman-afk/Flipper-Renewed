@@ -105,7 +105,11 @@ static void subghz_scene_add_to_history_callback(
     }
 
     if(subghz_history_add_to_history(
-           subghz->history, decoder_base, &preset, subghz_txrx_get_air_time_ms(subghz->txrx))) {
+           subghz->history,
+           decoder_base,
+           &preset,
+           subghz_txrx_trace(subghz->txrx),
+           subghz_txrx_get_air_time_ms(subghz->txrx))) {
         furi_string_reset(item_name);
         furi_string_reset(item_time);
 
@@ -248,6 +252,7 @@ void subghz_scene_decode_raw_on_enter(void* context) {
 
     if(scene_manager_get_scene_state(subghz->scene_manager, SubGhzSceneDecodeRAW) ==
        SubGhzDecodeRawStateStart) {
+        subghz_txrx_clear_trace(subghz->txrx);
         //Decode RAW to history
         subghz_history_reset(subghz->history);
         //the decoders keep their parser state between runs, a half decoded frame left

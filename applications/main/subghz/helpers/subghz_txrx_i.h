@@ -44,4 +44,5 @@ struct SubGhzTxRx {
     //decoded, so it measures the air between two decoded frames rather than
     //the wall time between the moments the app was told about them
     uint64_t air_time_us;
+    SchoolTrace trace;
 };

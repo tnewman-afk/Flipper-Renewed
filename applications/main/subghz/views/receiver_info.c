@@ -245,8 +245,7 @@ static void subghz_view_receiver_info_draw(Canvas* canvas, SubGhzViewReceiverInf
 
     if(model->parse_ok) {
         bool has_frequency = furi_string_size(model->frequency_str) > 0;
-        bool has_bottom_bar = model->show_save || model->show_send || model->show_geo ||
-                              (model->history_total > 1);
+        bool has_bottom_bar = true; // Includes Learn on receive-only readings.
 
         if(has_frequency) {
             canvas_draw_str_aligned(
@@ -264,6 +263,7 @@ static void subghz_view_receiver_info_draw(Canvas* canvas, SubGhzViewReceiverInf
         if(model->show_save) {
             elements_button_right(canvas, "Save");
         }
+        if(!model->show_geo && model->history_total <= 1) elements_button_left(canvas, "Learn");
         if(model->show_geo && (model->history_total <= 1)) {
             elements_button_left(canvas, "Geo");
         }
@@ -350,7 +350,10 @@ static bool subghz_view_receiver_info_input(InputEvent* event, void* context) {
             SubGhzViewReceiverInfoModel * model,
             { show_geo = model->show_geo; },
             false);
-        if(show_geo) {
+        if(event->type == InputTypeLong || (!show_geo && event->type == InputTypeShort)) {
+            instance->callback(SubGhzCustomEventExplain, instance->context);
+            consumed = true;
+        } else if(show_geo) {
             if(event->type == InputTypeShort) {
                 instance->callback(SubGhzCustomEventSceneReceiverInfoSats, instance->context);
             }

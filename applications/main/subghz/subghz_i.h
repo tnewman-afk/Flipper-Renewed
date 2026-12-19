@@ -145,6 +145,7 @@ struct SubGhz {
     SubGhzViewReceiverInfo* subghz_receiver_info;
     // Ends each repeat the repeater sends, see the receiver scene. Freed with the app
     FuriTimer* repeater_timer;
+    View* school_view;
 };
 
 #ifdef __cplusplus

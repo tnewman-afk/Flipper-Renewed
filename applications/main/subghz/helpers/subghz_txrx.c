@@ -100,6 +100,7 @@ static void subghz_txrx_worker_pair_callback(void* context, bool level, uint32_t
 
 static void subghz_txrx_worker_overrun_callback(void* context) {
     SubGhzTxRx* instance = context;
+    instance->trace.count = 0;
     subghz_receiver_reset(instance->receiver);
 }
 
@@ -125,6 +126,7 @@ SubGhzTxRx* subghz_txrx_alloc(void) {
     subghz_setting_load(instance->setting, EXT_PATH("subghz/assets/setting_user"));
 
     instance->air_time_us = 0;
+    instance->trace = (SchoolTrace){0};
 
     instance->preset = malloc(sizeof(SubGhzRadioPreset));
     instance->preset->name = furi_string_alloc();
@@ -418,6 +420,7 @@ static void subghz_txrx_begin(SubGhzTxRx* instance, uint8_t* preset_data) {
 
 static uint32_t subghz_txrx_rx(SubGhzTxRx* instance, uint32_t frequency) {
     furi_assert(instance);
+    subghz_txrx_clear_trace(instance);
     furi_assert(
         instance->txrx_state != SubGhzTxRxStateRx && instance->txrx_state != SubGhzTxRxStateSleep);
 
@@ -970,6 +973,14 @@ SubGhzReceiver* subghz_txrx_get_receiver(SubGhzTxRx* instance) {
     return instance->receiver;
 }
 
+void subghz_txrx_clear_trace(SubGhzTxRx* instance) {
+    instance->trace.count = 0;
+}
+
+const SchoolTrace* subghz_txrx_trace(SubGhzTxRx* instance) {
+    return &instance->trace;
+}
+
 //Every sample reaches the decoders through here so that the app can keep its
 //own clock of how much air has been decoded. The sample is fed first and
 //counted afterwards: a decoder reports a frame from inside
@@ -978,6 +989,7 @@ SubGhzReceiver* subghz_txrx_get_receiver(SubGhzTxRx* instance) {
 //the frame's data rather than the end of the silence that followed it
 void subghz_txrx_decode(SubGhzTxRx* instance, bool level, uint32_t duration) {
     furi_assert(instance);
+    school_push(&instance->trace, level, duration);
     subghz_receiver_decode(instance->receiver, level, duration);
     instance->air_time_us += duration;
 }
