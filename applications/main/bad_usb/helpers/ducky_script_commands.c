@@ -191,6 +191,22 @@ static int32_t ducky_fnc_release(BadUsbScript* bad_usb, const char* line, int32_
     return ducky_error(bad_usb, "No keycode defined for %s", line);
 }
 
+// Phones can ignore a play or skip key released at once, so hold it as long as a tap does.
+// Volume and brightness stay instant: scripts repeat them many times.
+static bool ducky_is_playback_key(uint16_t key) {
+    switch(key) {
+    case HID_CONSUMER_PLAY:
+    case HID_CONSUMER_PAUSE:
+    case HID_CONSUMER_PLAY_PAUSE:
+    case HID_CONSUMER_STOP:
+    case HID_CONSUMER_SCAN_NEXT_TRACK:
+    case HID_CONSUMER_SCAN_PREVIOUS_TRACK:
+        return true;
+    default:
+        return false;
+    }
+}
+
 static int32_t ducky_fnc_media(BadUsbScript* bad_usb, const char* line, int32_t param) {
     UNUSED(param);
 
@@ -200,6 +216,7 @@ static int32_t ducky_fnc_media(BadUsbScript* bad_usb, const char* line, int32_t 
         return ducky_error(bad_usb, "No keycode defined for %s", line);
     }
     bad_usb->hid->consumer_press(bad_usb->hid_inst, key);
+    if(ducky_is_playback_key(key)) furi_delay_ms(100);
     bad_usb->hid->consumer_release(bad_usb->hid_inst, key);
     return 0;
 }

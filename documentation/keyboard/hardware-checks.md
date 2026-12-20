@@ -55,6 +55,7 @@ Not yet performed:
 * From a Flipper over USB, then Bluetooth, run `Pranks/Android/Volume_Max.txt` and `Pranks/Android/Rickroll.txt` on an Android phone, and `Pranks/Windows/Rickroll.txt` and `Pranks/Windows/Ghost_Notepad.txt` on a Windows PC. Check that media keys and typed text arrive. These were only replayed through adb and SendInput, never from the Flipper itself.
 * Run `Pranks/Windows/High_Contrast.txt` from the Flipper. Windows ignores injected keys for this shortcut, so it has never been verified; run it again to switch back.
 * Run the `Pranks/iOS` scripts on an iPhone and an iPad, starting with `Volume_Max`, `Go_Home` and `Rickroll`. None has run on an Apple device.
+* Run `Pranks/iOS/Play_Max_Volume.txt` on a recent iPhone with music paused. Playback keys sent with no hold time were reported to do nothing there, while the Media remote worked. `MEDIA` now holds them for 100 ms; this is **unverified**. Repeat with `DJ_Skip` and `Silence`.
 
 ## BadBT remote (unverified on hardware)
 

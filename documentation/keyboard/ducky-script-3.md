@@ -159,7 +159,7 @@ Single-character commands: `RANDOM_LOWERCASE_LETTER`, `RANDOM_UPPERCASE_LETTER`,
 
 | Feature | Support |
 | --- | --- |
-| Existing Momentum keyboard keys/modifier combinations, mouse and media commands | Retained on USB/BLE |
+| Existing Momentum keyboard keys/modifier combinations, mouse and media commands | Retained on USB/BLE. `MEDIA` holds play, pause, stop and track keys for 100 ms, like a tap |
 | Existing `DELAY`, default delays, string delays, `STRING`, `STRINGLN`, `REPEAT`, `HOLD`, `RELEASE`, `WAIT_FOR_BUTTON_PRESS`, `ALTCHAR`, `ALTSTRING`, `SYSRQ`, `GLOBE` | Retained; new mode also substitutes variables/constants |
 | `VAR`, assignments, `DEFINE`, operators, conditions, loops, functions and returns | Implemented |
 | `REM_BLOCK`, string blocks, extension wrappers and VERSION metadata | Implemented |
