@@ -2,8 +2,9 @@
  * @file recents.h
  * Files opened anywhere on the Flipper, with how often and how lately each was opened.
  *
- * Firmware-internal. The file browser dialog and run_with_default_app() record what people
- * open; the Ribbon main menu lists each app's files under it, most used first.
+ * The file browser dialog and run_with_default_app() record what people
+ * open; the Ribbon main menu lists each app's files under it, most used first. App Search
+ * adds the apps it launches and uses the scores to break ties.
  */
 #pragma once
 

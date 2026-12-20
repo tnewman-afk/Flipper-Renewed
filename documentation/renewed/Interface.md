@@ -15,7 +15,7 @@ and location, then press Back to return to the same result.
 Each search reads the current app folders under `/ext/apps`, including
 settings. Registered tools use their menu labels. Other apps use the name
 inside the FAP, so renaming the file keeps it searchable. Missing SD files
-are omitted. On F7 even most main-menu tools require the SD card.
+are omitted. On F7 App Search itself and most main-menu tools require the SD card.
 If the scan fails, check the card and the apps folder.
 
 The list keeps the best 20 matches. Exact names come first, then prefixes,

@@ -1,0 +1,9 @@
+# An SD app because the firmware image has no room to spare before the radio stack.
+App(
+    appid="app_search",
+    name="App Search",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="app_search_main",
+    stack_size=4 * 1024,
+    fap_category="assets",
+)

@@ -25,4 +25,4 @@ The table covers the versions below. Newer releases, extra apps and custom short
 - [Official firmware](https://github.com/flipperdevices/flipperzero-firmware/tree/c13277cade70f1268ff8b479109ab884a80c8a9d) `c13277cad`
 - [Unleashed](https://github.com/DarkFlippers/unleashed-firmware/tree/ce5e7e0e36d5113a56d0c9ee10f7033b3b64e350) `ce5e7e0e3`
 - [Momentum](https://github.com/Next-Flip/Momentum-Firmware/tree/d3f89dfe2ef6b01839201598e9be1590cba80322) `d3f89dfe2`
-- [Flipper Renewed](https://github.com/tnewman-afk/Flipper-Renewed) · F7 development build, API 88.40
+- [Flipper Renewed](https://github.com/tnewman-afk/Flipper-Renewed) · F7 development build, API 88.41

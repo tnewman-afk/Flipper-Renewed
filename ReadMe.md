@@ -5,7 +5,7 @@
 <p align="center">
   <img alt="Licence GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-ff8200?style=for-the-badge&labelColor=101012">
   <img alt="Target f7" src="https://img.shields.io/badge/target-f7-ff8200?style=for-the-badge&labelColor=101012">
-  <img alt="API 88.40" src="https://img.shields.io/badge/API-88.40-ff8200?style=for-the-badge&labelColor=101012">
+  <img alt="API 88.41" src="https://img.shields.io/badge/API-88.41-ff8200?style=for-the-badge&labelColor=101012">
   <img alt="Status: development build" src="https://img.shields.io/badge/status-dev_build-ffb347?style=for-the-badge&labelColor=101012">
 </p>
 

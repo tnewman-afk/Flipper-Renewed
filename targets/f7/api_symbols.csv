@@ -1,5 +1,5 @@
 entry,status,name,type,params
-Version,+,88.40,,
+Version,+,88.41,,
 Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
 Header,+,applications/main/archive/helpers/archive_helpers_ext.h,,
 Header,+,applications/services/applications.h,,
@@ -142,6 +142,7 @@ Header,+,lib/mlib/m-rbtree.h,,
 Header,+,lib/mlib/m-tuple.h,,
 Header,+,lib/mlib/m-variant.h,,
 Header,+,lib/momentum/momentum.h,,
+Header,+,lib/momentum/recents.h,,
 Header,+,lib/music_worker/music_worker.h,,
 Header,+,lib/nanopb/pb.h,,
 Header,+,lib/nanopb/pb_decode.h,,
@@ -3412,6 +3413,9 @@ Function,+,realloc,void*,"void*, size_t"
 Function,-,reallocarray,void*,"void*, size_t, size_t"
 Function,-,reallocf,void*,"void*, size_t"
 Function,-,realpath,char*,"const char*, char*"
+Function,+,recents_add,void,const char*
+Function,+,recents_foreach,void,"_Bool (*)(const char*, uint32_t, void*), void*"
+Function,-,recents_remove,void,const char*
 Function,-,remainder,double,"double, double"
 Function,-,remainderf,float,"float, float"
 Function,-,remainderl,long double,"long double, long double"

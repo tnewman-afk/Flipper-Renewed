@@ -1,13 +1,13 @@
 """Exercise the real App Search dispatcher callbacks against a simulated SD directory."""
 from host import exercise, section
 
-src = "applications/services/loader/app_search.c"
+src = "applications/system/app_search/app_search.c"
 exercise(r"""
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>
-#include "applications/services/loader/app_search_rank.h"
+#include "applications/system/app_search/app_search_rank.h"
 
 #define RECENTS_MAX 200
 #define EXT_PATH(p) "/ext/" p
@@ -50,8 +50,9 @@ static void loader_enqueue_launch(Loader* l,const char* target,void* arg,int fla
 }
 static int dir_walk_read(DirWalk* w,char* path,int* info){
     (void)w; *info=0;
-    if(cursor==300) return DirWalkLast;
-    if(cursor==0) strcpy(path,FLIPPER_EXTERNAL_APPS[0].path);
+    if(cursor==301) return DirWalkLast;
+    if(cursor==300) strcpy(path,"/ext/apps/assets/app_search.fap");
+    else if(cursor==0) strcpy(path,FLIPPER_EXTERNAL_APPS[0].path);
     else if(cursor==1) strcpy(path,FLIPPER_SETTINGS_APPS[0].path);
     else if(cursor==299 && renamed) strcpy(path,"/ext/apps/New/changed.FAP");
     else sprintf(path,"/ext/apps/Tools/%03d.fap",cursor);

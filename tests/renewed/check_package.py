@@ -63,6 +63,7 @@ RENEWED_APPS = {
     "apps/USB/u2f.fap": "Flipkey",
     "apps/Tools/bad_kb.fap": "BadBT",
     "apps/assets/momentum_app.fap": "Renewed",
+    "apps/assets/app_search.fap": "App Search",
 }
 
 

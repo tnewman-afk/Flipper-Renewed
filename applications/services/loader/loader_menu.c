@@ -170,7 +170,7 @@ static void loader_menu_last_callback(void* context, uint32_t index) {
 static void loader_menu_search_callback(void* context, uint32_t index) {
     UNUSED(context);
     UNUSED(index);
-    loader_menu_start("App Search");
+    loader_menu_start(EXT_PATH("apps/assets/app_search.fap"));
 }
 
 static void loader_menu_applications_callback(void* context, uint32_t index) {

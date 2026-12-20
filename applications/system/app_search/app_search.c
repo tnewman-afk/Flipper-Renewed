@@ -1,5 +1,4 @@
 #include "app_search_rank.h"
-#include "loader.h"
 #include <applications.h>
 #include <furi.h>
 #include <flipper_application/flipper_application.h>
@@ -8,6 +7,7 @@
 #include <gui/modules/text_box.h>
 #include <gui/modules/text_input.h>
 #include <gui/view_dispatcher.h>
+#include <loader/loader.h>
 #include <momentum/recents.h>
 #include <toolbox/dir_walk.h>
 
@@ -173,6 +173,7 @@ static void search_tick(void* context) {
         const char* path = furi_string_get_cstr(app->path);
         const char* ext = strrchr(path, '.');
         if(!ext || strcasecmp(ext, ".fap")) continue;
+        if(!strcasecmp(path, EXT_PATH("apps/assets/app_search.fap"))) continue; // this app
         app->scanned++;
         const char* name = search_menu_name(path);
         if(!name) {
