@@ -25,6 +25,7 @@
 
 Use an independent recovery method, disposable accounts and a test identity. Keep an existing registered card and its matching Flipper data safe. Record host OS, browser version, request type, transport, result and any timeouts. Omit keys, PINs and personal account details from logs.
 
+- [ ] Change Settings → Transport both ways, pressing OK several times during each switch. Check that the switching text appears at once, the setting changes only once, and the buzz and label match the active transport. Sign in over each transport afterwards.
 - [ ] Check tap Up, hold Up and the PIN-locked shortcut, with Hold Up saved as Flipkey, Security Key and U2F. Cancel unlock, then unlock successfully. Confirm the app launches only after unlock, and that exiting restores normal USB and returns to an unlocked desktop.
 - [ ] On a card used with the earlier Security Key or stock U2F, sign in with an existing U2F registration before and after updating. Confirm `key.u2f` gains a `Mac` line, the factory certificate in `/ext/u2f/assets` is unchanged and the counter keeps rising.
 - [ ] Register a non-discoverable credential and two passkeys for one site. Restart the app, reboot and choose each account. Compare at least two browsers. Set, change and remove the ClientPIN, and check three wrong tries, Resume PIN attempts and the blocked state.

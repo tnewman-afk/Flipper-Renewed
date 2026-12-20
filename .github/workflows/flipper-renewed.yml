@@ -46,6 +46,7 @@ jobs:
         run: |
           python3 tests/flipkey/run_native.py
           SANITIZE=1 python3 tests/flipkey/test_u2f_compat.py
+          SANITIZE=1 python3 tests/renewed/test_flipkey_transport.py
       - name: Production interpreter regression tests
         run: SANITIZE=1 python3 tests/keyboard/test_ducky3.py
       - name: Legacy mode boundary and indexed file-reader tests

@@ -434,6 +434,17 @@ static void zerofido_refresh_settings_menu(ZerofidoApp *app) {
 #endif
 
     submenu_reset(app->settings_menu);
+#if ZF_HAS_TRANSPORT_SETTING
+    if (app->transport_switch == ZfTransportSwitchRequested) {
+        submenu_set_header(app->settings_menu,
+                           runtime_config.transport_mode == ZfTransportModeNfc
+                               ? "Switching to USB..."
+                               : "Switching to NFC...");
+        submenu_add_item(app->settings_menu, "Please wait", ZfSettingsItemTransport,
+                         zerofido_settings_menu_callback, app);
+        return;
+    }
+#endif
     submenu_set_header(app->settings_menu, "Settings");
 #if ZF_HAS_TRANSPORT_SETTING
     char transport_label[24];
@@ -773,6 +784,47 @@ static void zerofido_credentials_menu_callback(void *context, uint32_t index) {
     }
 }
 
+#if ZF_HAS_TRANSPORT_SETTING
+/*
+ * A switch joins the old worker and waits for USB to reconnect, which blocks this
+ * thread for over half a second. Draw the change first and switch on the next tick.
+ */
+static void zerofido_transport_switch_request(ZerofidoApp *app) {
+    app->transport_switch = ZfTransportSwitchRequested;
+    zerofido_refresh_settings_menu(app);
+}
+
+static void zerofido_transport_switch_tick(ZerofidoApp *app) {
+    if (app->transport_switch == ZfTransportSwitchSettling) {
+        /* Ticks wait for the input queue to drain, so presses made meanwhile are gone. */
+        app->transport_switch = ZfTransportSwitchIdle;
+    }
+    if (app->transport_switch != ZfTransportSwitchRequested) {
+        return;
+    }
+
+    ZfTransportMode mode = app->runtime_config.transport_mode == ZfTransportModeUsbHid
+                               ? ZfTransportModeNfc
+                               : ZfTransportModeUsbHid;
+    bool switched = zf_app_lifecycle_set_transport_mode(app, app->storage, mode);
+
+    app->transport_switch = ZfTransportSwitchSettling;
+    zerofido_refresh_settings_menu(app);
+    if (switched) {
+        zerofido_notify_success(app);
+        zerofido_ui_set_status(app, mode == ZfTransportModeNfc ? "Transport: NFC"
+                                                               : "Transport: USB HID");
+    } else {
+        zerofido_notify_error(app);
+        zerofido_ui_set_status(app, "Transport switch failed");
+        if (app->settings_menu) {
+            submenu_set_header(app->settings_menu, "Switch failed");
+        }
+    }
+    zerofido_ui_refresh_status_line(app);
+}
+#endif
+
 static void zerofido_settings_menu_callback(void *context, uint32_t index) {
     ZerofidoApp *app = context;
 #if ZF_SETTINGS_USES_RUNTIME_CONFIG
@@ -780,6 +832,11 @@ static void zerofido_settings_menu_callback(void *context, uint32_t index) {
 #endif
     furi_assert(app);
 
+#if ZF_HAS_TRANSPORT_SETTING
+    if (app->transport_switch != ZfTransportSwitchIdle) {
+        return;
+    }
+#endif
     if (!zerofido_settings_available(app)) {
         zerofido_ui_refresh_status_line(app);
         zerofido_ui_switch_to_view(app, ZfViewStatus);
@@ -795,21 +852,9 @@ static void zerofido_settings_menu_callback(void *context, uint32_t index) {
 
     switch (index) {
 #if ZF_HAS_TRANSPORT_SETTING
-    case ZfSettingsItemTransport: {
-        ZfTransportMode mode = runtime_config.transport_mode == ZfTransportModeUsbHid
-                                   ? ZfTransportModeNfc
-                                   : ZfTransportModeUsbHid;
-        if (zf_app_lifecycle_set_transport_mode(app, app->storage, mode)) {
-            zerofido_ui_set_status(app, mode == ZfTransportModeNfc ? "Transport: NFC"
-                                                                   : "Transport: USB HID");
-        } else {
-            zerofido_notify_error(app);
-            zerofido_ui_set_status(app, "Transport switch failed");
-        }
-        zerofido_refresh_settings_menu(app);
-        zerofido_ui_refresh_status_line(app);
+    case ZfSettingsItemTransport:
+        zerofido_transport_switch_request(app);
         break;
-    }
 #endif
 #if ZF_AUTO_ACCEPT_REQUESTS
     case ZfSettingsItemAutoAcceptRequests: {
@@ -1617,6 +1662,9 @@ static void zerofido_tick_callback(void *context) {
 
     furi_assert(app);
     zf_app_lifecycle_startup_pending(app);
+#if ZF_HAS_TRANSPORT_SETTING
+    zerofido_transport_switch_tick(app);
+#endif
     if (zerofido_ui_expire_pending_interaction(app)) {
         zerofido_ui_dispatch_custom_event(app, ZfEventApprovalTimeout);
     }

@@ -58,6 +58,13 @@ typedef enum {
     ZfViewCount = 8,
 } ZfViewId;
 
+/* Settings shows a transport change before the slow switch runs. See ui/views.c. */
+typedef enum {
+    ZfTransportSwitchIdle = 0,
+    ZfTransportSwitchRequested,
+    ZfTransportSwitchSettling,
+} ZfTransportSwitch;
+
 typedef enum {
     ZfEventShowApproval = 1,
     ZfEventHideApproval,
@@ -212,6 +219,7 @@ typedef struct ZerofidoApp {
     ZfPinBuffers *pin_buffers;
     uint32_t credentials_selected_index;
     uint32_t settings_selected_index;
+    ZfTransportSwitch transport_switch;
     uint32_t pin_menu_selected_index;
     ZfPinInputState pin_input_state;
     ZfPinConfirmAction pin_confirm_action;

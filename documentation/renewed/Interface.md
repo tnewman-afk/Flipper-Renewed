@@ -63,7 +63,7 @@ Flipkey turns the Flipper into a FIDO2 passkey and U2F security key. It is built
 2. Choose a security key or passkey on the site. Check the site and account on the Flipper, then press **OK** to approve or **Back** to decline. When a site has several accounts on the Flipper, pick one from the list.
 3. The home screen lists saved passkeys. Use **Up** and **Down** to select one and **OK** to see its site and account or delete it. **Right** opens Settings, **Left** exits.
 4. In **Settings → PIN** set a PIN for sites that ask for user verification. The browser asks for it, as with other security keys. After three wrong tries in a row, choose **Resume PIN attempts** under **Settings → PIN** to try again. Eight wrong tries in total block the PIN until Flipkey is reset.
-5. **Settings → Transport** switches between USB and NFC. With NFC, hold the Flipper to an iPhone when a site asks for a security key. Android NFC is not supported yet; use USB where the phone accepts USB keys.
+5. **Settings → Transport** switches between USB and NFC. The menu shows **Switching to NFC...** or **Switching to USB...** while it works, ignores extra presses, then shows the new transport with a short buzz and a green light. With NFC, hold the Flipper to an iPhone when a site asks for a security key. Android NFC is not supported yet; use USB where the phone accepts USB keys.
 
 ![Flipkey prompts, account selection and PIN entry](images/security_key.png)
 
