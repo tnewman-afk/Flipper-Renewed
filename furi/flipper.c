@@ -183,6 +183,7 @@ void flipper_init(void) {
     flipper_start_service(&FLIPPER_SERVICES[0]);
 
 #ifndef FURI_RAM_EXEC
+    bool load_asset_packs = false;
     if(furi_hal_is_normal_boot()) {
         // Wait for storage record
         Storage* storage = furi_record_open(RECORD_STORAGE);
@@ -208,7 +209,7 @@ void flipper_init(void) {
             furi_hal_light_sequence("rgb RB");
             canvas_draw_icon(canvas, 99, 44, &I_Hidden_window_9x8);
             canvas_commit(canvas);
-            asset_packs_init();
+            load_asset_packs = true;
         }
         furi_record_close(RECORD_STORAGE);
     } else {
@@ -223,6 +224,10 @@ void flipper_init(void) {
 
 #ifndef FURI_RAM_EXEC
     canvas_free(canvas);
+    // Load asset packs after permanent services so unloading them coalesces with the top free block
+    if(load_asset_packs) {
+        asset_packs_init();
+    }
 #endif
 
     FURI_LOG_I(TAG, "Startup complete");

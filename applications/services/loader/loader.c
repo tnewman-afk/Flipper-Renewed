@@ -11,7 +11,7 @@
 #include <flipper_application/flipper_application.h>
 #include <loader/firmware_api/firmware_api.h>
 
-#include <momentum/asset_packs.h>
+#include <momentum/asset_packs_i.h>
 #include <momentum/app_names.h>
 
 #define TAG "Loader"
@@ -540,6 +540,15 @@ static bool loader_has_thread_memory(uint16_t stack, const char* args) {
            memmgr_heap_get_max_free_block() >= MAX((size_t)stack, arg_bytes) + 16U;
 }
 
+static bool loader_should_reclaim_asset_packs(
+    LoaderStatus value,
+    LoaderStatusError error,
+    bool already_unloaded,
+    bool packs_loaded) {
+    return value != LoaderStatusOk && error == LoaderStatusErrorOutOfMemory && !already_unloaded &&
+           packs_loaded;
+}
+
 static LoaderMessageLoaderStatusResult loader_start_external_app(
     Loader* loader,
     Storage* storage,
@@ -547,95 +556,55 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
     const char* args,
     FuriString* error_message) {
     LoaderMessageLoaderStatusResult result;
-    result.value = loader_make_success_status(error_message);
-    result.error = LoaderStatusErrorUnknown;
+    loader->app.unloaded_asset_packs = false;
 
-    do {
-        loader->app.fap = flipper_application_alloc(storage, firmware_api_interface);
-        size_t start = furi_get_tick();
+    for(;;) {
+        result.value = loader_make_success_status(error_message);
+        result.error = LoaderStatusErrorUnknown;
 
-        FURI_LOG_I(TAG, "Loading %s", path);
+        do {
+            loader->app.fap = flipper_application_alloc(storage, firmware_api_interface);
+            size_t start = furi_get_tick();
 
-        // Calling preload will load whole FAP file, so need to preload manifest first to
-        // get flags value, unload asset packs if requested by flags, then preload whole FAP
-        FlipperApplicationFlag flags = FlipperApplicationFlagDefault;
-        FlipperApplicationPreloadStatus preload_res =
-            flipper_application_preload_manifest(loader->app.fap, path);
-        loader->app.unloaded_asset_packs = false;
-        if(preload_res == FlipperApplicationPreloadStatusSuccess ||
-           preload_res == FlipperApplicationPreloadStatusApiTooOld ||
-           preload_res == FlipperApplicationPreloadStatusApiTooNew) {
-            flags = flipper_application_get_manifest(loader->app.fap)->flags;
-            if(flags & FlipperApplicationFlagUnloadAssetPacks) {
-                loader->app.unloaded_asset_packs = true;
-                asset_packs_free();
+            FURI_LOG_I(TAG, "Loading %s", path);
+
+            // Calling preload will load whole FAP file, so need to preload manifest first to
+            // get flags value, unload asset packs if requested by flags, then preload whole FAP
+            FlipperApplicationFlag flags = FlipperApplicationFlagDefault;
+            FlipperApplicationPreloadStatus preload_res =
+                flipper_application_preload_manifest(loader->app.fap, path);
+            if(preload_res == FlipperApplicationPreloadStatusSuccess ||
+               preload_res == FlipperApplicationPreloadStatusApiTooOld ||
+               preload_res == FlipperApplicationPreloadStatusApiTooNew) {
+                flags = flipper_application_get_manifest(loader->app.fap)->flags;
+                if((flags & FlipperApplicationFlagUnloadAssetPacks) &&
+                   !loader->app.unloaded_asset_packs) {
+                    loader->app.unloaded_asset_packs = true;
+                    asset_packs_free();
+                }
+                const bool show_loading = !loader->loader_menu && !loader->deferred_loading;
+                if(show_loading) {
+                    view_holder_set_view(loader->view_holder, loading_get_view(loader->loading));
+                    view_holder_send_to_front(loader->view_holder);
+                }
+                flipper_application_set_assets_progress_callback(
+                    loader->app.fap, loader_assets_progress, loader);
+                preload_res = flipper_application_preload(loader->app.fap, path);
+                flipper_application_set_assets_progress_callback(loader->app.fap, NULL, NULL);
+                if(show_loading) view_holder_set_view(loader->view_holder, NULL);
+                loading_reset_progress(loader->loading);
+                loading_set_text(loader->loading, NULL);
             }
-            const bool show_loading = !loader->loader_menu && !loader->deferred_loading;
-            if(show_loading) {
-                view_holder_set_view(loader->view_holder, loading_get_view(loader->loading));
-                view_holder_send_to_front(loader->view_holder);
-            }
-            flipper_application_set_assets_progress_callback(
-                loader->app.fap, loader_assets_progress, loader);
-            preload_res = flipper_application_preload(loader->app.fap, path);
-            flipper_application_set_assets_progress_callback(loader->app.fap, NULL, NULL);
-            if(show_loading) view_holder_set_view(loader->view_holder, NULL);
-            loading_reset_progress(loader->loading);
-            loading_set_text(loader->loading, NULL);
-        }
 
-        bool api_mismatch = false;
-        if(preload_res == FlipperApplicationPreloadStatusApiTooOld ||
-           preload_res == FlipperApplicationPreloadStatusApiTooNew) {
-            api_mismatch = true;
-        } else if(preload_res != FlipperApplicationPreloadStatusSuccess) {
-        api_mismatch_bypass_failed:
-            const char* err_msg = flipper_application_preload_status_to_string(preload_res);
-            result.value = loader_make_status_error(
-                LoaderStatusErrorInternal, error_message, "Preload failed, %s: %s", path, err_msg);
-            result.error = loader_status_error_from_preload_status(preload_res);
-            break;
-        }
-
-        FURI_LOG_I(TAG, "Mapping");
-        FlipperApplicationLoadStatus load_status =
-            flipper_application_map_to_memory(loader->app.fap);
-        FURI_LOG_I(TAG, "Loaded in %zums", (size_t)(furi_get_tick() - start));
-        if(load_status != FlipperApplicationLoadStatusSuccess) {
-            if(api_mismatch) goto api_mismatch_bypass_failed;
-            const char* err_msg = flipper_application_load_status_to_string(load_status);
-            result.value = loader_make_status_error(
-                LoaderStatusErrorInternal, error_message, "Load failed, %s: %s", path, err_msg);
-            result.error = loader_status_error_from_load_status(load_status);
-            break;
-        } else if(api_mismatch) {
-            // Successful map, but found api mismatch -> warn user
-            const FlipperApplicationManifest* manifest =
-                flipper_application_get_manifest(loader->app.fap);
-
-            bool app_newer = preload_res == FlipperApplicationPreloadStatusApiTooNew;
-            const char* header = app_newer ? "App Too New" : "App Too Old";
-            char text[63];
-            snprintf(
-                text,
-                sizeof(text),
-                "APP:%i %c FW:%i\nThis app might not work\nContinue anyways?",
-                manifest->base.api_version.major,
-                app_newer ? '>' : '<',
-                firmware_api_interface->api_version_major);
-
-            DialogMessage* message = dialog_message_alloc();
-            dialog_message_set_header(message, header, 64, 0, AlignCenter, AlignTop);
-            dialog_message_set_buttons(message, "Cancel", NULL, "Continue");
-            dialog_message_set_text(message, text, 64, 32, AlignCenter, AlignCenter);
-            DialogMessageButton res =
-                dialog_message_show(furi_record_open(RECORD_DIALOGS), message);
-            dialog_message_free(message);
-            furi_record_close(RECORD_DIALOGS);
-            if(res != DialogMessageButtonRight) {
+            bool api_mismatch = false;
+            if(preload_res == FlipperApplicationPreloadStatusApiTooOld ||
+               preload_res == FlipperApplicationPreloadStatusApiTooNew) {
+                api_mismatch = true;
+            } else if(preload_res != FlipperApplicationPreloadStatusSuccess) {
+            api_mismatch_bypass_failed:
                 const char* err_msg = flipper_application_preload_status_to_string(preload_res);
                 result.value = loader_make_status_error(
-                    LoaderStatusErrorApiMismatchCanceled, // Not LoaderStatusErrorInternal since it would show another popup
+                    LoaderStatusErrorInternal,
                     error_message,
                     "Preload failed, %s: %s",
                     path,
@@ -643,40 +612,109 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
                 result.error = loader_status_error_from_preload_status(preload_res);
                 break;
             }
+
+            FURI_LOG_I(TAG, "Mapping");
+            FlipperApplicationLoadStatus load_status =
+                flipper_application_map_to_memory(loader->app.fap);
+            FURI_LOG_I(TAG, "Loaded in %zums", (size_t)(furi_get_tick() - start));
+            if(load_status != FlipperApplicationLoadStatusSuccess) {
+                if(api_mismatch) goto api_mismatch_bypass_failed;
+                const char* err_msg = flipper_application_load_status_to_string(load_status);
+                result.value = loader_make_status_error(
+                    LoaderStatusErrorInternal,
+                    error_message,
+                    "Load failed, %s: %s",
+                    path,
+                    err_msg);
+                result.error = loader_status_error_from_load_status(load_status);
+                break;
+            }
+
+            if(flipper_application_is_plugin(loader->app.fap)) {
+                result.value = loader_make_status_error(
+                    LoaderStatusErrorInternal, error_message, "Plugin %s is not runnable", path);
+                break;
+            }
+
+            if(!loader_has_thread_memory(
+                   flipper_application_get_manifest(loader->app.fap)->stack_size, args)) {
+                result.value = loader_make_status_error(
+                    LoaderStatusErrorInternal, error_message, "Not enough memory for app stack");
+                result.error = LoaderStatusErrorOutOfMemory;
+                break;
+            }
+
+            if(api_mismatch) {
+                // Successful map, but found api mismatch -> warn user
+                const FlipperApplicationManifest* manifest =
+                    flipper_application_get_manifest(loader->app.fap);
+
+                bool app_newer = preload_res == FlipperApplicationPreloadStatusApiTooNew;
+                const char* header = app_newer ? "App Too New" : "App Too Old";
+                char text[63];
+                snprintf(
+                    text,
+                    sizeof(text),
+                    "APP:%i %c FW:%i\nThis app might not work\nContinue anyways?",
+                    manifest->base.api_version.major,
+                    app_newer ? '>' : '<',
+                    firmware_api_interface->api_version_major);
+
+                DialogMessage* message = dialog_message_alloc();
+                dialog_message_set_header(message, header, 64, 0, AlignCenter, AlignTop);
+                dialog_message_set_buttons(message, "Cancel", NULL, "Continue");
+                dialog_message_set_text(message, text, 64, 32, AlignCenter, AlignCenter);
+                DialogMessageButton res =
+                    dialog_message_show(furi_record_open(RECORD_DIALOGS), message);
+                dialog_message_free(message);
+                furi_record_close(RECORD_DIALOGS);
+                if(res != DialogMessageButtonRight) {
+                    const char* err_msg =
+                        flipper_application_preload_status_to_string(preload_res);
+                    result.value = loader_make_status_error(
+                        LoaderStatusErrorApiMismatchCanceled, // Not LoaderStatusErrorInternal since it would show another popup
+                        error_message,
+                        "Preload failed, %s: %s",
+                        path,
+                        err_msg);
+                    result.error = loader_status_error_from_preload_status(preload_res);
+                    break;
+                }
+            }
+
+            FURI_LOG_I(TAG, "Starting app");
+
+            loader->app.thread = flipper_application_alloc_thread(loader->app.fap, args);
+            FuriString* app_name = furi_string_alloc();
+            path_extract_filename_no_ext(path, app_name);
+            furi_thread_set_appid(loader->app.thread, furi_string_get_cstr(app_name));
+            furi_string_free(app_name);
+
+            /* This flag is set by the debugger - to break on app start */
+            if(furi_hal_debug_is_gdb_session_active()) {
+                FURI_LOG_W(TAG, "Triggering BP for debugger");
+                /* After hitting this, you can set breakpoints in your .fap's code
+                 * Note that you have to toggle breakpoints that were set before */
+                __asm volatile("bkpt 0");
+            }
+
+            loader_start_app_thread(loader, flags);
+        } while(0);
+
+        if(loader_should_reclaim_asset_packs(
+               result.value,
+               result.error,
+               loader->app.unloaded_asset_packs,
+               asset_packs != NULL)) {
+            FURI_LOG_W(TAG, "Low RAM, retry without pack");
+            flipper_application_free(loader->app.fap);
+            loader->app.fap = NULL;
+            loader->app.unloaded_asset_packs = true;
+            asset_packs_free();
+            continue;
         }
-
-        FURI_LOG_I(TAG, "Starting app");
-
-        if(flipper_application_is_plugin(loader->app.fap)) {
-            result.value = loader_make_status_error(
-                LoaderStatusErrorInternal, error_message, "Plugin %s is not runnable", path);
-            break;
-        }
-
-        if(!loader_has_thread_memory(
-               flipper_application_get_manifest(loader->app.fap)->stack_size, args)) {
-            result.value = loader_make_status_error(
-                LoaderStatusErrorInternal, error_message, "Not enough memory for app stack");
-            result.error = LoaderStatusErrorOutOfMemory;
-            break;
-        }
-
-        loader->app.thread = flipper_application_alloc_thread(loader->app.fap, args);
-        FuriString* app_name = furi_string_alloc();
-        path_extract_filename_no_ext(path, app_name);
-        furi_thread_set_appid(loader->app.thread, furi_string_get_cstr(app_name));
-        furi_string_free(app_name);
-
-        /* This flag is set by the debugger - to break on app start */
-        if(furi_hal_debug_is_gdb_session_active()) {
-            FURI_LOG_W(TAG, "Triggering BP for debugger");
-            /* After hitting this, you can set breakpoints in your .fap's code
-             * Note that you have to toggle breakpoints that were set before */
-            __asm volatile("bkpt 0");
-        }
-
-        loader_start_app_thread(loader, flags);
-    } while(0);
+        break;
+    }
 
     if(result.value != LoaderStatusOk) {
         flipper_application_free(loader->app.fap);
@@ -685,6 +723,7 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
         event.type = LoaderEventTypeApplicationLoadFailed;
         furi_pubsub_publish(loader->pubsub, &event);
         if(loader->app.unloaded_asset_packs) {
+            loader->app.unloaded_asset_packs = false;
             asset_packs_init();
         }
     }
@@ -912,6 +951,7 @@ static void loader_do_app_closed(Loader* loader) {
     event.type = LoaderEventTypeApplicationStopped;
     furi_pubsub_publish(loader->pubsub, &event);
     if(loader->app.unloaded_asset_packs) {
+        loader->app.unloaded_asset_packs = false;
         asset_packs_init();
     }
 

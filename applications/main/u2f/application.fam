@@ -10,4 +10,5 @@ App(
     fap_libs=["assets", "mbedtls"],
     fap_category="USB",
     fap_icon="icon.png",
+    flags=["UnloadAssetPacks"],
 )

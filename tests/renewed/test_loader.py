@@ -14,6 +14,8 @@ exercise(r"""
 #include <string.h>
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 typedef struct { int loading; } Loader;
+typedef enum { LoaderStatusOk, LoaderStatusErrorInternal } LoaderStatus;
+typedef enum { LoaderStatusErrorUnknown, LoaderStatusErrorOutOfMemory } LoaderStatusError;
 static size_t updates, titles, available, largest;
 static float last;
 #define loading_set_text(x,y) ((void)(x), (void)(y), ++titles)
@@ -66,6 +68,11 @@ int main(void) {
     largest = 4000; available = 65000;
     assert(!loader_has_thread_memory(4096, NULL));
     assert(!loader_has_thread_memory(65532, NULL));
+    assert(loader_should_reclaim_asset_packs(LoaderStatusErrorInternal, LoaderStatusErrorOutOfMemory, false, true));
+    assert(!loader_should_reclaim_asset_packs(LoaderStatusErrorInternal, LoaderStatusErrorOutOfMemory, true, true));
+    assert(!loader_should_reclaim_asset_packs(LoaderStatusErrorInternal, LoaderStatusErrorOutOfMemory, false, false));
+    assert(!loader_should_reclaim_asset_packs(LoaderStatusErrorInternal, LoaderStatusErrorUnknown, false, true));
+    assert(!loader_should_reclaim_asset_packs(LoaderStatusOk, LoaderStatusErrorOutOfMemory, false, true));
     File file = {.stack_size = 1025, .flags = 3}, out = {0};
     memset(file.name, 'x', sizeof(file.name));
     assert(!flipper_application_process_manifest_section(&file, 0, sizeof(file), &out));
@@ -168,5 +175,149 @@ int main(void) {
         assert(!strcmp(entry.text, now[i]));
     }
     puts("Old menu names and unrelated paths survive repeated migration");
+}
+""")
+
+# Streaming fast relocations must match the old in-RAM format across buffer refills and errors.
+ELF = "lib/flipper_application/elf/elf_file.c"
+exercise(r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define FAST_RELOCATION_VERSION 1
+#define ELF_INVALID_ADDRESS 0xFFFFFFFFU
+#define FURI_LOG_E(...) ((void)0)
+#define FURI_LOG_D(...) ((void)0)
+typedef uintptr_t Elf32_Addr;
+typedef uint32_t Elf32_Word;
+typedef uint32_t Elf32_Off;
+typedef struct { const uint8_t* data; size_t size; size_t pos; } File;
+typedef struct { void* data; Elf32_Off fast_rel_offset; Elf32_Word fast_rel_size; } ELFSection;
+typedef struct { File* fd; ELFSection* sec1; } ELFFile;
+typedef char FuriString;
+static bool storage_file_seek(File* f, off_t off, bool from_start) {
+    if(!from_start || off < 0 || (size_t)off > f->size) return false;
+    f->pos = (size_t)off;
+    return true;
+}
+static size_t storage_file_read(File* f, void* dst, size_t len) {
+    size_t n = MIN(len, f->size - f->pos);
+    memcpy(dst, f->data + f->pos, n);
+    f->pos += n;
+    return n;
+}
+static ELFSection* elf_section_of(ELFFile* elf, int idx) { return idx == 1 ? elf->sec1 : NULL; }
+static Elf32_Addr elf_address_of_by_hash(ELFFile* elf, uint32_t hash) {
+    (void)elf;
+    if(hash == 0x11223344U) return 0x08001234U;
+    return ELF_INVALID_ADDRESS;
+}
+static FuriString* furi_string_alloc(void) { return "missing"; }
+static void furi_string_free(FuriString* s) { (void)s; }
+#define furi_string_get_cstr(s) (s)
+static bool elf_file_find_string_by_hash(ELFFile* elf, uint32_t hash, FuriString* out) {
+    (void)hash; (void)out;
+    // Deliberately disturb fd->pos to verify FastRelReader seeks cleanly on refill
+    elf->fd->pos = 0;
+    return true;
+}
+static size_t reloc_calls;
+static uintptr_t last_offsets[64];
+static uintptr_t last_addrs[64];
+static uint8_t last_types[64];
+static uint8_t target_buf[4096];
+static bool elf_relocate_symbol(ELFFile* elf, Elf32_Addr relAddr, int type, Elf32_Addr symAddr) {
+    (void)elf;
+    assert(reloc_calls < 64);
+    last_offsets[reloc_calls] = relAddr - (Elf32_Addr)target_buf;
+    last_addrs[reloc_calls] = symAddr;
+    last_types[reloc_calls] = (uint8_t)type;
+    reloc_calls++;
+    return true;
+}
+""" + section(ELF, "typedef struct {\n    File* fd;", "static bool elf_relocate_section(")
+    + r"""
+static void push_u8(uint8_t* b, size_t* n, uint8_t v) { b[(*n)++] = v; }
+static void push_u32(uint8_t* b, size_t* n, uint32_t v) {
+    memcpy(b + *n, &v, 4); *n += 4;
+}
+static void push_u24(uint8_t* b, size_t* n, uint32_t v) {
+    b[(*n)++] = v & 0xFF; b[(*n)++] = (v >> 8) & 0xFF; b[(*n)++] = (v >> 16) & 0xFF;
+}
+int main(void) {
+    uint8_t blob[512];
+    size_t n = 0;
+    // Header: version 1, 2 records (50 offsets * 3 = 150+ bytes to span >128B buffer)
+    push_u8(blob, &n, 1);
+    push_u32(blob, &n, 2);
+    // Record 0: external symbol 0x11223344, type 2, 50 offsets
+    push_u8(blob, &n, 2);
+    push_u32(blob, &n, 0x11223344U);
+    push_u32(blob, &n, 50);
+    for(uint32_t i = 0; i < 50; i++) push_u24(blob, &n, i * 4);
+    // Record 1: section 1 + 0x20, type 10, 2 offsets
+    push_u8(blob, &n, 0x80 | 10);
+    push_u32(blob, &n, 1);
+    push_u32(blob, &n, 0x20);
+    push_u32(blob, &n, 2);
+    push_u24(blob, &n, 0x300);
+    push_u24(blob, &n, 0x304);
+    assert(n > 128);
+
+    File f = {.data = blob, .size = n, .pos = 0};
+    uint8_t sec1_data[64];
+    ELFSection sec1 = {.data = sec1_data};
+    ELFFile elf = {.fd = &f, .sec1 = &sec1};
+    ELFSection target = {.data = target_buf, .fast_rel_offset = 0, .fast_rel_size = (Elf32_Word)n};
+
+    assert(elf_relocate_fast(&elf, &target));
+    assert(target.fast_rel_size == 0);
+    assert(reloc_calls == 52);
+    assert(last_offsets[0] == 0 && last_offsets[49] == 49 * 4 && last_addrs[49] == 0x08001234U && last_types[49] == 2);
+    assert(last_offsets[50] == 0x300 && last_offsets[51] == 0x304 && last_types[50] == 10);
+    assert(last_addrs[50] == (Elf32_Addr)sec1_data + 0x20);
+
+    // Missing symbol record followed by valid record: returns false, still relocates valid record
+    n = 0; reloc_calls = 0;
+    push_u8(blob, &n, 1);
+    push_u32(blob, &n, 2);
+    push_u8(blob, &n, 2);
+    push_u32(blob, &n, 0xDEADBEEFU);
+    push_u32(blob, &n, 45);
+    for(uint32_t i = 0; i < 45; i++) push_u24(blob, &n, i);
+    push_u8(blob, &n, 2);
+    push_u32(blob, &n, 0x11223344U);
+    push_u32(blob, &n, 1);
+    push_u24(blob, &n, 0x123);
+    f = (File){.data = blob, .size = n, .pos = 0};
+    target = (ELFSection){.data = target_buf, .fast_rel_offset = 0, .fast_rel_size = (Elf32_Word)n};
+    assert(!elf_relocate_fast(&elf, &target));
+    assert(reloc_calls == 1 && last_offsets[0] == 0x123);
+
+    // Truncated stream and corrupt huge offsets_count must fail cleanly
+    f = (File){.data = blob, .size = n - 1, .pos = 0};
+    target = (ELFSection){.data = target_buf, .fast_rel_offset = 0, .fast_rel_size = (Elf32_Word)(n - 1)};
+    assert(!elf_relocate_fast(&elf, &target));
+
+    blob[0] = 2; // wrong version
+    target = (ELFSection){.data = target_buf, .fast_rel_offset = 0, .fast_rel_size = (Elf32_Word)n};
+    assert(!elf_relocate_fast(&elf, &target));
+
+    n = 0;
+    push_u8(blob, &n, 1);
+    push_u32(blob, &n, 1);
+    push_u8(blob, &n, 2);
+    push_u32(blob, &n, 0xDEADBEEFU);
+    push_u32(blob, &n, 0x7FFFFFFFU); // overflow attempt
+    f = (File){.data = blob, .size = n, .pos = 0};
+    target = (ELFSection){.data = target_buf, .fast_rel_offset = 0, .fast_rel_size = (Elf32_Word)n};
+    assert(!elf_relocate_fast(&elf, &target));
+
+    puts("Streaming fast relocations passed");
 }
 """)

@@ -244,7 +244,13 @@ void asset_packs_init(void) {
             next = NULL;
         }
         furi_kernel_restore_lock(lock);
-        if(next) destroy_pack(next);
+        if(next) {
+            destroy_pack(next);
+        } else if(furi_record_exists(RECORD_GUI)) {
+            Gui* gui = furi_record_open(RECORD_GUI);
+            gui_update(gui);
+            furi_record_close(RECORD_GUI);
+        }
     }
     furi_string_free(p);
     furi_record_close(RECORD_STORAGE);
