@@ -18,6 +18,7 @@ typedef enum {
 typedef struct {
     BleProfileHidExtParams ble;
     uint8_t ble_profile; /* Zero-based persistent identity slot. */
+    bool ble_swift_pair; /* Broadcast Windows Swift Pair while advertising. */
     FuriHalUsbHidConfig usb;
 } BadUsbHidConfig;
 

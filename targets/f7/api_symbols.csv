@@ -1,5 +1,5 @@
 entry,status,name,type,params
-Version,+,88.40,,
+Version,+,88.41,,
 Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
 Header,+,applications/main/archive/helpers/archive_helpers_ext.h,,
 Header,+,applications/services/applications.h,,
@@ -2137,6 +2137,7 @@ Function,-,gap_extra_beacon_stop,_Bool,
 Function,+,gap_get_peer,_Bool,GapPeer*
 Function,-,gap_get_state,GapState,
 Function,-,gap_init,_Bool,"GapConfig*, const GapRootSecurityKeys*, GapEventCallback, void*"
+Function,+,gap_set_swift_pair,void,_Bool
 Function,-,gap_start_advertising,void,
 Function,-,gap_stop_advertising,void,
 Function,-,gap_thread_stop,void,

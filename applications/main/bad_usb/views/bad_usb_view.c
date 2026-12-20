@@ -23,6 +23,7 @@ typedef struct {
     Bt* bt;
     uint8_t ble_profile;
     char ble_device[MAX_NAME_LEN];
+    bool swift_pair;
 } BadUsbModel;
 
 static bool bad_usb_view_state_idle(BadUsbWorkerState state) {
@@ -94,14 +95,48 @@ static void bad_usb_draw_callback(Canvas* canvas, void* _model) {
 
     if(state == BadUsbStateNotConnected) {
         canvas_draw_icon(canvas, 4, 26, &I_Clock_18x18);
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "Connect");
-        canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "to device");
+        if(model->interface == BadUsbHidInterfaceBle) {
+            if(model->swift_pair) {
+                canvas_set_font(canvas, FontPrimary);
+                canvas_draw_str_aligned(canvas, 127, 29, AlignRight, AlignBottom, "Swift Pair");
+                canvas_set_font(canvas, FontSecondary);
+                canvas_draw_str_aligned(canvas, 127, 39, AlignRight, AlignBottom, "Win 10/11");
+                canvas_draw_str_aligned(canvas, 127, 49, AlignRight, AlignBottom, "Stop");
+                canvas_draw_icon(
+                    canvas, 127 - canvas_string_width(canvas, "Stop") - 9, 44, &I_ButtonUp_7x4);
+            } else {
+                canvas_set_font(canvas, FontPrimary);
+                canvas_draw_str_aligned(canvas, 127, 29, AlignRight, AlignBottom, "Connect");
+                canvas_draw_str_aligned(canvas, 127, 39, AlignRight, AlignBottom, "to device");
+                canvas_set_font(canvas, FontSecondary);
+                canvas_draw_str_aligned(canvas, 127, 49, AlignRight, AlignBottom, "Win Pair");
+                canvas_draw_icon(
+                    canvas,
+                    127 - canvas_string_width(canvas, "Win Pair") - 9,
+                    44,
+                    &I_ButtonUp_7x4);
+            }
+        } else {
+            canvas_set_font(canvas, FontPrimary);
+            canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "Connect");
+            canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "to device");
+        }
     } else if(state == BadUsbStateWillRun) {
         canvas_draw_icon(canvas, 4, 26, &I_Clock_18x18);
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "Will run");
-        canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "on connect");
+        if(model->interface == BadUsbHidInterfaceBle) {
+            canvas_set_font(canvas, FontPrimary);
+            canvas_draw_str_aligned(canvas, 127, 29, AlignRight, AlignBottom, "Will run");
+            canvas_draw_str_aligned(canvas, 127, 39, AlignRight, AlignBottom, "on connect");
+            canvas_set_font(canvas, FontSecondary);
+            const char* label = model->swift_pair ? "Stop Pair" : "Win Pair";
+            canvas_draw_str_aligned(canvas, 127, 49, AlignRight, AlignBottom, label);
+            canvas_draw_icon(
+                canvas, 127 - canvas_string_width(canvas, label) - 9, 44, &I_ButtonUp_7x4);
+        } else {
+            canvas_set_font(canvas, FontPrimary);
+            canvas_draw_str_aligned(canvas, 127, 31, AlignRight, AlignBottom, "Will run");
+            canvas_draw_str_aligned(canvas, 127, 43, AlignRight, AlignBottom, "on connect");
+        }
     } else if(state == BadUsbStateFileError) {
         canvas_draw_icon(canvas, 4, 26, &I_Error_18x18);
         canvas_set_font(canvas, FontPrimary);
@@ -201,7 +236,11 @@ static bool bad_usb_input_callback(InputEvent* event, void* context) {
     bool consumed = false;
 
     if(event->type == InputTypeShort) {
-        if(event->key == InputKeyDown) {
+        if(event->key == InputKeyUp) {
+            consumed = true;
+            furi_assert(bad_usb->callback);
+            bad_usb->callback(event->key, bad_usb->context);
+        } else if(event->key == InputKeyDown) {
             consumed = true;
             furi_assert(bad_usb->callback);
             bad_usb->callback(event->key, bad_usb->context);
@@ -325,6 +364,10 @@ void bad_usb_view_set_ble_target(BadUsb* bad_usb, uint8_t profile, const char* d
 
 void bad_usb_view_set_interface(BadUsb* bad_usb, BadUsbHidInterface interface) {
     with_view_model(bad_usb->view, BadUsbModel * model, { model->interface = interface; }, true);
+}
+
+void bad_usb_view_set_swift_pair(BadUsb* bad_usb, bool active) {
+    with_view_model(bad_usb->view, BadUsbModel * model, { model->swift_pair = active; }, true);
 }
 
 bool bad_usb_view_is_idle_state(BadUsb* bad_usb) {

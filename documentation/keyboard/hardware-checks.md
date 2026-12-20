@@ -22,6 +22,7 @@ The development environment has no connected Flipper Zero. These checks are **no
 10. On backed-up test data, remove or corrupt only Profile 4's bond file. Confirm it starts without another profile's bonds and can pair again.
 11. Exit BadKB and confirm serial/mobile-app Bluetooth is restored. Repeat with Bluetooth globally disabled/enabled as appropriate.
 12. On backed-up test data, use Settings → Bluetooth → Unpair All Devices. Verify all saved profiles require fresh pairing, names/MACs remain saved, and normal Bluetooth can pair and persist new bonds afterwards.
+13. On a Windows 10/11 PC with Swift Pair notifications enabled, open BadBT in BLE mode while disconnected and press **Up** (Win Pair), then test **Config → Swift Pair (Win) ON**. Confirm the Windows desktop notification pops up with the BadBT keyboard name and pairs cleanly on Connect, that a one-shot **Up** prompt clears after connecting, and that iOS/Android/macOS/Linux still see the full Complete Local Name during normal Bluetooth scanning.
 
 ## Profile management
 

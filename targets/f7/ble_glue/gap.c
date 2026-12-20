@@ -43,6 +43,7 @@ typedef struct {
     FuriMessageQueue* command_queue;
     bool enable_adv;
     bool is_secure;
+    bool swift_pair;
     uint8_t negotiation_round;
 } Gap;
 
@@ -424,6 +425,36 @@ static void gap_init_svc(Gap* gap, const GapRootSecurityKeys* root_keys) {
     aci_gap_configure_whitelist();
 }
 
+#define GAP_ADV_MAX_DATA_LEN 31U
+
+// Build the Local Name AD entry (Complete if it fits, Shortened otherwise) that fits
+// alongside Flags (3 B), Service UUID, Appearance and Microsoft Swift Pair (7 B).
+static size_t gap_swift_pair_name_ad(
+    const char* name,
+    size_t svc_uuid_len,
+    uint16_t appearance,
+    uint8_t out[GAP_ADV_MAX_DATA_LEN]) {
+    const size_t full_len = strlen(name);
+    const size_t used = 3U + (svc_uuid_len ? 1U + svc_uuid_len : 0U) + (appearance ? 4U : 0U) + 7U;
+    if(!full_len || used + 3U > GAP_ADV_MAX_DATA_LEN) return 0;
+    const size_t max_chars = GAP_ADV_MAX_DATA_LEN - used - 2U;
+    const size_t copy_len = full_len < max_chars ? full_len : max_chars;
+    out[0] = (uint8_t)(copy_len + 1U);
+    out[1] = copy_len == full_len ? AD_TYPE_COMPLETE_LOCAL_NAME : AD_TYPE_SHORTENED_LOCAL_NAME;
+    memcpy(out + 2, name, copy_len);
+    return copy_len + 2U;
+}
+
+static size_t gap_complete_name_ad(const char* name, uint8_t out[GAP_ADV_MAX_DATA_LEN]) {
+    size_t len = strlen(name);
+    if(!len) return 0;
+    if(len > GAP_ADV_MAX_DATA_LEN - 2U) len = GAP_ADV_MAX_DATA_LEN - 2U;
+    out[0] = (uint8_t)(len + 1U);
+    out[1] = AD_TYPE_COMPLETE_LOCAL_NAME;
+    memcpy(out + 2, name, len);
+    return len + 2U;
+}
+
 static void gap_advertise_start(GapState new_state) {
     tBleStatus status;
     uint16_t min_interval;
@@ -441,8 +472,7 @@ static void gap_advertise_start(GapState new_state) {
     // Stop advertising timer
     furi_timer_stop(gap->advertise_timer);
 
-    if((new_state == GapStateAdvLowPower) &&
-       ((gap->state == GapStateAdvFast) || (gap->state == GapStateAdvLowPower))) {
+    if((gap->state == GapStateAdvFast) || (gap->state == GapStateAdvLowPower)) {
         // Stop advertising
         status = aci_gap_set_non_discoverable();
         if(status) {
@@ -452,9 +482,19 @@ static void gap_advertise_start(GapState new_state) {
         }
     }
 
+    const size_t base_len =
+        3U + (gap->service.adv_svc_uuid_len ? 1U + gap->service.adv_svc_uuid_len : 0U);
+    const bool use_swift_pair = gap->swift_pair && (base_len + 7U <= GAP_ADV_MAX_DATA_LEN);
+
+    uint8_t buf[GAP_ADV_MAX_DATA_LEN] = {0};
+    size_t scan_len = 0;
     if(gap->service.mfg_data_len > 0) {
-        hci_le_set_scan_response_data(gap->service.mfg_data_len, gap->service.mfg_data);
+        scan_len = gap->service.mfg_data_len;
+        memcpy(buf, gap->service.mfg_data, scan_len);
+    } else if(use_swift_pair) {
+        scan_len = gap_complete_name_ad(gap->service.adv_name + 1, buf);
     }
+    hci_le_set_scan_response_data(scan_len, buf);
 
     // Configure advertising
     status = aci_gap_set_discoverable(
@@ -463,7 +503,7 @@ static void gap_advertise_start(GapState new_state) {
         max_interval,
         CFG_IDENTITY_ADDRESS,
         0,
-        strlen(gap->service.adv_name),
+        use_swift_pair ? 0 : strlen(gap->service.adv_name),
         (uint8_t*)gap->service.adv_name,
         gap->service.adv_svc_uuid_len,
         gap->service.adv_svc_uuid,
@@ -471,6 +511,26 @@ static void gap_advertise_start(GapState new_state) {
         0);
     if(status) {
         FURI_LOG_E(TAG, "set_discoverable failed %d", status);
+    } else if(use_swift_pair) {
+        aci_gap_delete_ad_type(AD_TYPE_TX_POWER_LEVEL);
+        const uint16_t appearance =
+            (gap->config->appearance_char && base_len + 7U + 4U <= GAP_ADV_MAX_DATA_LEN) ?
+                gap->config->appearance_char :
+                0;
+        if(appearance) {
+            const uint8_t app_ad[4] = {
+                3, AD_TYPE_APPEARANCE, appearance & 0xFF, appearance >> 8};
+            aci_gap_update_adv_data(sizeof(app_ad), app_ad);
+        }
+        // Microsoft Swift Pair beacon: Company ID 0x0006, Beacon 0x03, LE-only 0x00, RSSI 0x80
+        static const uint8_t swift_pair_ad[7] = {
+            6, AD_TYPE_MANUFACTURER_SPECIFIC_DATA, 0x06, 0x00, 0x03, 0x00, 0x80};
+        aci_gap_update_adv_data(sizeof(swift_pair_ad), swift_pair_ad);
+        const size_t name_len = gap_swift_pair_name_ad(
+            gap->service.adv_name + 1, gap->service.adv_svc_uuid_len, appearance, buf);
+        if(name_len) {
+            aci_gap_update_adv_data(name_len, buf);
+        }
     }
     gap->state = new_state;
     GapEvent event = {.type = GapEventTypeStartAdvertising};
@@ -503,6 +563,19 @@ static void gap_advertise_stop(void) {
     }
     GapEvent event = {.type = GapEventTypeStopAdvertising};
     gap->on_event_cb(event, gap->context);
+}
+
+void gap_set_swift_pair(bool enable) {
+    if(!gap) return;
+    furi_check(furi_mutex_acquire(gap->state_mutex, FuriWaitForever) == FuriStatusOk);
+    const bool changed = gap->swift_pair != enable;
+    gap->swift_pair = enable;
+    if((changed && (gap->state == GapStateAdvFast || gap->state == GapStateAdvLowPower)) ||
+       (enable && gap->state == GapStateAdvLowPower)) {
+        GapCommand command = GapCommandAdvFast;
+        furi_message_queue_put(gap->command_queue, &command, 0);
+    }
+    furi_check(furi_mutex_release(gap->state_mutex) == FuriStatusOk);
 }
 
 void gap_start_advertising(void) {
@@ -568,6 +641,7 @@ bool gap_init(
 
     // Set initial state
     gap->is_secure = false;
+    gap->swift_pair = false;
     gap->negotiation_round = 0;
 
     if(gap->config->mfg_data_len > 0) {

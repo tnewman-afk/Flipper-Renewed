@@ -20,7 +20,7 @@ Each line of `/ext/.recents` is plain text: the number of opens, the Unix time o
 
 ## BadBT devices
 
-With Bluetooth selected and the script idle, press **Down** or open **Config → Profiles & Devices**. Each profile lists its recently connected devices. **IN USE** marks the active profile and **LINKED** marks the current connection.
+With Bluetooth selected and the script idle, press **Down** or open **Config → Profiles & Devices**. Each profile lists its recently connected devices. **IN USE** marks the active profile and **LINKED** marks the current connection. While disconnected in BLE mode, press **Up** (or enable **Config → Swift Pair (Win)**) to broadcast a Microsoft Swift Pair pairing notification to nearby Windows 10/11 PCs.
 
 - Pick a device or profile and press **OK** to use that profile. When multiple hosts share the profile, the hosts and Bluetooth stack determine which one reconnects.
 - Press **Right** on a device for **Rename device** or **Remove from list**. Removing a label keeps the bond.

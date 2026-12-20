@@ -90,6 +90,11 @@ static void bad_usb_load_settings(BadUsbApp* app) {
                 flipper_format_rewind(fff);
             }
 
+            if(!flipper_format_read_bool(fff, "ble_swift_pair", &hid_cfg->ble_swift_pair, 1)) {
+                hid_cfg->ble_swift_pair = false;
+                flipper_format_rewind(fff);
+            }
+
             if(flipper_format_read_string(fff, "usb_manuf", temp_str)) {
                 strlcpy(
                     hid_cfg->usb.manuf,
@@ -136,6 +141,7 @@ static void bad_usb_load_settings(BadUsbApp* app) {
         memset(hid_cfg->ble.mac, 0, sizeof(hid_cfg->ble.mac));
         hid_cfg->ble.bonding = true;
         hid_cfg->ble.pairing = GapPairingPinCodeVerifyYesNo;
+        hid_cfg->ble_swift_pair = false;
         hid_cfg->usb.vid = 0;
         hid_cfg->usb.pid = 0;
         hid_cfg->usb.manuf[0] = '\0';
@@ -167,6 +173,8 @@ static void bad_usb_save_settings(BadUsbApp* app) {
             if(!flipper_format_write_string_cstr(fff, "ble_name", hid_cfg->ble.name)) break;
             if(!flipper_format_write_hex(
                    fff, "ble_mac", (uint8_t*)&hid_cfg->ble.mac, sizeof(hid_cfg->ble.mac)))
+                break;
+            if(!flipper_format_write_bool(fff, "ble_swift_pair", &hid_cfg->ble_swift_pair, 1))
                 break;
             if(!flipper_format_write_string_cstr(fff, "usb_manuf", hid_cfg->usb.manuf)) break;
             if(!flipper_format_write_string_cstr(fff, "usb_product", hid_cfg->usb.product)) break;

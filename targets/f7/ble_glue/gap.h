@@ -114,6 +114,13 @@ bool gap_init(
  */
 bool gap_get_peer(GapPeer* peer);
 
+/** Include a Microsoft Swift Pair beacon in connectable advertising packets.
+ *
+ * Prompts nearby Windows 10/11 PCs with Swift Pair enabled to connect to this profile
+ * while keeping normal discovery on other platforms. Restarts fast advertising when active.
+ */
+void gap_set_swift_pair(bool enable);
+
 void gap_start_advertising(void);
 
 void gap_stop_advertising(void);

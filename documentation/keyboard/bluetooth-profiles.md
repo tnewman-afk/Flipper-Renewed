@@ -24,6 +24,16 @@ Open BadBT, choose a script, press **Left** for Config, set Connection to BLE an
 
 In Config, **Profile** switches between profiles, and the Bluetooth settings below it edit the profile in use.
 
+## Windows Swift Pair prompt
+
+Bluetooth LE peripherals cannot force an unpaired iPhone, Android phone, Mac or Linux computer to show a pairing dialog; those hosts must start pairing from their Bluetooth settings (Android Fast Pair and Apple proximity popups require vendor-authenticated keys or Apple hardware).
+
+Windows 10 and 11 support **Microsoft Swift Pair** for standard BLE keyboards:
+
+* On the BadBT script screen while disconnected in BLE mode, press **Up** (**Win Pair**) to send a Swift Pair beacon in BadBT's connectable advertising packet. Nearby Windows PCs with *"Show notifications to connect using Swift Pair"* enabled show a desktop notification to connect in one click. Press **Up** again to stop, or let it stop automatically once a host connects.
+* To enable Swift Pair whenever BadBT is waiting for a Bluetooth connection, turn on **Config → Swift Pair (Win)**.
+* Swift Pair does not change the profile's MAC address or pairing keys, and leaves normal Bluetooth discovery working on phones, Macs and Linux. On-device Windows Swift Pair testing is still listed in [hardware checks](hardware-checks.md).
+
 ## What each change does to paired devices
 
 Nothing is saved until you confirm. Every change first shows a screen saying what happens to the devices paired with that profile:
@@ -34,6 +44,7 @@ Nothing is saved until you confirm. Every change first shows a screen saying wha
 | Bluetooth Name | Stay paired. Some phones keep showing the old name until they reconnect. |
 | Persist Pairing ON/OFF | Stay paired. While it is OFF, new devices that pair are not remembered. |
 | Pairing Mode | Stay paired. Switching from YesNo (no PIN) to a PIN mode asks for a stronger link, so devices that paired without a PIN may ask to pair again. |
+| Swift Pair (Win) | Stay paired. Only changes whether the Windows Swift Pair beacon is included while advertising. |
 | MAC Address, Randomize MAC Address | **Unpaired.** A new MAC is a new device to every host: each must forget the Flipper and pair again. The button says **Unpair**. |
 | Restore BLE Defaults | Unpaired if the MAC changes (it returns to the derived default); otherwise as for the name. |
 | Unpair all devices / Remove BLE Pairing | **Unpaired**, on purpose. Name, MAC and settings stay. |

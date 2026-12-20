@@ -195,6 +195,7 @@ void* hid_ble_init(BadUsbHidConfig* hid_cfg) {
     ble_hid->profile = bt_profile_start(ble_hid->bt, ble_profile_hid_ext, &hid_cfg->ble);
     furi_check(ble_hid->profile);
 
+    gap_set_swift_pair(hid_cfg->ble_swift_pair);
     furi_hal_bt_start_advertising();
 
     bt_set_status_changed_callback(ble_hid->bt, hid_ble_connection_status_callback, ble_hid);

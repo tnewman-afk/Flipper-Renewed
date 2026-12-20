@@ -24,7 +24,19 @@ bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {
     bool consumed = false;
 
     if(event.type == SceneManagerEventTypeCustom) {
-        if(event.event == InputKeyDown) {
+        if(event.event == InputKeyUp) {
+            if(app->interface == BadUsbHidInterfaceBle) {
+                BadUsbState* state = bad_usb_script_get_state(app->bad_usb_script);
+                if(state->state == BadUsbStateNotConnected ||
+                   state->state == BadUsbStateWillRun) {
+                    app->swift_pair_active = !app->swift_pair_active;
+                    app->script_hid_cfg.ble_swift_pair = app->swift_pair_active;
+                    gap_set_swift_pair(app->swift_pair_active);
+                    bad_usb_view_set_swift_pair(app->bad_usb_view, app->swift_pair_active);
+                }
+            }
+            consumed = true;
+        } else if(event.event == InputKeyDown) {
             // Every paired device, and the profile each one needs
             if(app->interface == BadUsbHidInterfaceBle &&
                bad_usb_view_is_idle_state(app->bad_usb_view)) {
@@ -52,6 +64,9 @@ bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {
                     app,
                     app->interface == BadUsbHidInterfaceBle ? BadUsbHidInterfaceUsb :
                                                               BadUsbHidInterfaceBle);
+                app->swift_pair_active = app->user_hid_cfg.ble_swift_pair;
+                app->script_hid_cfg.ble_swift_pair = app->swift_pair_active;
+                bad_usb_view_set_swift_pair(app->bad_usb_view, app->swift_pair_active);
                 bad_usb_script_close(app->bad_usb_script);
                 app->bad_usb_script = bad_usb_script_open(
                     app->file_path,
@@ -68,7 +83,17 @@ bool bad_usb_scene_work_on_event(void* context, SceneManagerEvent event) {
         BadUsbState* state = bad_usb_script_get_state(app->bad_usb_script);
         bad_usb_view_set_state(app->bad_usb_view, state);
         bad_usb_view_set_interface(app->bad_usb_view, app->interface);
-        if(state->state == BadUsbStateNotConnected) app->connected_device = -1;
+        if(state->state == BadUsbStateNotConnected) {
+            app->connected_device = -1;
+        } else if(
+            app->interface == BadUsbHidInterfaceBle && state->state != BadUsbStateWillRun &&
+            app->swift_pair_active && !app->user_hid_cfg.ble_swift_pair) {
+            // Stop a one-shot Swift Pair prompt once the host connects
+            app->swift_pair_active = false;
+            app->script_hid_cfg.ble_swift_pair = false;
+            gap_set_swift_pair(false);
+            bad_usb_view_set_swift_pair(app->bad_usb_view, false);
+        }
         bad_bt_app_take_connection(app);
         bad_usb_scene_work_update_target(app);
     }
@@ -89,6 +114,9 @@ void bad_usb_scene_work_on_enter(void* context) {
         memcpy(&app->script_hid_cfg, &app->user_hid_cfg, sizeof(app->script_hid_cfg));
         scene_manager_set_scene_state(app->scene_manager, BadUsbSceneWork, false);
     }
+    app->swift_pair_active = app->user_hid_cfg.ble_swift_pair;
+    app->script_hid_cfg.ble_swift_pair = app->swift_pair_active;
+    bad_usb_view_set_swift_pair(app->bad_usb_view, app->swift_pair_active);
     // Interface and config are passed as pointers as ID/BLE_ID/BT_ID config can modify them
     app->bad_usb_script = bad_usb_script_open(
         app->file_path,

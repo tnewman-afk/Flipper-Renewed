@@ -10,6 +10,7 @@ enum ConfigIndexBle {
     ConfigIndexBleDevices,
     ConfigIndexBlePersistPairing,
     ConfigIndexBlePairingMode,
+    ConfigIndexBleSwiftPair,
     ConfigIndexBleSetDeviceName,
     ConfigIndexBleSetMacAddress,
     ConfigIndexBleRandomizeMacAddress,
@@ -61,6 +62,14 @@ void bad_usb_scene_config_ble_pairing_mode_callback(VariableItem* item) {
     bad_usb->pending = *bad_usb_profiles_active(bad_usb);
     bad_usb->pending.pairing = variable_item_get_current_value_index(item);
     view_dispatcher_send_custom_event(bad_usb->view_dispatcher, ConfigIndexBlePairingMode);
+}
+
+static void bad_usb_scene_config_ble_swift_pair_callback(VariableItem* item) {
+    BadUsbApp* bad_usb = variable_item_get_context(item);
+    const bool enable = variable_item_get_current_value_index(item) != 0;
+    bad_usb->user_hid_cfg.ble_swift_pair = enable;
+    bad_usb->script_hid_cfg.ble_swift_pair = enable;
+    variable_item_set_current_value_text(item, enable ? "ON" : "OFF");
 }
 
 void bad_usb_scene_config_select_callback(void* context, uint32_t index) {
@@ -119,6 +128,16 @@ static void draw_menu(BadUsbApp* bad_usb) {
             bad_usb);
         variable_item_set_current_value_index(item, ble_hid_cfg->pairing);
         variable_item_set_current_value_text(item, ble_pairing_mode_names[ble_hid_cfg->pairing]);
+
+        item = variable_item_list_add(
+            var_item_list,
+            "Swift Pair (Win)",
+            2,
+            bad_usb_scene_config_ble_swift_pair_callback,
+            bad_usb);
+        variable_item_set_current_value_index(item, bad_usb->user_hid_cfg.ble_swift_pair);
+        variable_item_set_current_value_text(
+            item, bad_usb->user_hid_cfg.ble_swift_pair ? "ON" : "OFF");
 
         variable_item_list_add(var_item_list, "Bluetooth Name", 0, NULL, NULL);
 

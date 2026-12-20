@@ -71,6 +71,7 @@ struct BadUsbApp {
 
     BadUsbHidInterface interface;
     uint8_t ble_profile; // id of the profile in use
+    bool swift_pair_active; // live Swift Pair advertising state on the work screen
     BadBtProfileList profiles;
     BadUsbHidConfig user_hid_cfg;
     BadUsbHidConfig script_hid_cfg;
